@@ -53,10 +53,11 @@ jobs:
       - name: Prepare Android host and engine sources
         run: |
           git clone --depth 1 --branch v0.0.28 https://github.com/anomalyco/blood /tmp/blood-src
-          mkdir -p bloody-android/host/mac bloody-android/host/android bloody-android/core
+          mkdir -p bloody-android/host/mac bloody-android/host/android/host bloody-android/core
           cp /tmp/blood-src/pkg/ui/ui_*.h bloody-android/host/
           cp /tmp/blood-src/pkg/ui/mac/ui_types.h bloody-android/host/mac/
-          cp -r /tmp/blood-src/pkg/ui/android/. bloody-android/host/android/
+          cp /tmp/blood-src/pkg/ui/android/AndroidApp.h bloody-android/host/android/
+          cp -r /tmp/blood-src/pkg/ui/android/host/. bloody-android/host/android/host/
           cp bloody-core/src/url.blood bloody-core/src/html.blood bloody-core/src/css.blood bloody-core/src/layout.blood bloody-core/src/http.blood bloody-core/src/cache.blood bloody-core/src/engine.blood bloody-core/src/text.blood bloody-android/core/
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
