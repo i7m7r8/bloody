@@ -1,6 +1,6 @@
 namespace bloody.android
 
-@derive(Copy, Eq)
+@derive(Eq)
 pub enum Msg { Address { t: str }, Go, Home }
 
 pub struct Model {
