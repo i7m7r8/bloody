@@ -55,7 +55,7 @@ pub fn render(url: bloody.core.url.Url, source: str, width: u64) -> Page {
     let doc = bloody.core.html.parse(source)
     let sheet = bloody.core.css.parse(doc.style)
     let lay = bloody.core.layout.compute(doc, sheet, width)
-    Page { url: url, doc: doc, sheet: sheet, layout: lay }
+    Page { url: url.clone(), doc: doc, sheet: sheet, layout: lay }
 }
 
 pub fn visible_text(doc: bloody.core.html.Document) -> str {
