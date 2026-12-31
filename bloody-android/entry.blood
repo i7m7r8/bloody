@@ -1,0 +1,12 @@
+namespace bloody.android
+
+pub extern service NativeHost {
+    fn create(a: u64, b: u64, n: u64) = "blood_android_native_on_create"
+}
+
+@export("ANativeActivity_onCreate")
+pub fn create(a: u64, b: u64, n: u64) {
+    provide { NativeHost } {
+        NativeHost.create(a, b, n)
+    }
+}

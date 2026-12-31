@@ -1,0 +1,27 @@
+/// bloody-android: pure-Blood Android browser shell using ui.android
+/// and the bloody-core engine sources (copied in by CI).
+Package {
+    name: "bloody_android"
+    entry: "bloody.android.main"
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.android", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.tokens", source: .Blood }
+    ]
+    ffi: Ffi {
+        symbols: ["blood_ui_*", "blood_android_*", "ANativeActivity_onCreate"]
+        common: Link {
+            c_sources: [
+                "host/android/host/native_activity.c",
+                "host/android/host/vulkan_android.c",
+                "host/android/host/vulkan_text_android.c",
+                "host/android/host/text_android.c",
+                "host/android/host/text_atlas_android.c",
+                "host/android/host/bootstrap_android.c"
+            ]
+            include_dirs: ["host", "host/android"]
+            c_flags: ["-std=c23", "-DANativeActivity_onCreate=blood_android_native_on_create"]
+            libs: ["android", "log", "m", "dl"]
+        }
+    }
+}

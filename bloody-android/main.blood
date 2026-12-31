@@ -1,0 +1,96 @@
+namespace bloody.android
+
+@derive(Copy, Eq)
+pub enum Msg { Address { t: str }, Go, Home }
+
+pub struct Model {
+    address: str = "https://bloody.local/"
+    title: str = "Bloody"
+    status: str = "Starting..."
+    content: str = ""
+}
+
+pub struct Handle {
+    surface: ui.android.Surface<Msg>
+    app: Model
+}
+
+pub fn main() -> u8 {
+    0
+}
+
+pub fn start_page(url: bloody.core.url.Url) -> str {
+    "<html><head><title>Bloody</title><style>.hero { padding: 16px; font-size: 24px } p { margin: 8px; font-size: 16px }</style></head><body><div class=\"hero\">Bloody browser engine</div><p>Address: ${bloody.core.url.Url.to_str(url)}</p><p>Written in Blood. HTML, CSS, layout and zstd cache are in bloody-core.</p></body></html>"
+}
+
+pub fn navigate(mut app: Model) {
+    let raw = app.address.trim()
+    let full = if raw.starts_with("http://") || raw.starts_with("https://") { raw.clone() } else { "https://$raw" }
+    let fallback = bloody.core.url.Url.parse("https://bloody.local/") ?? bloody.core.url.Url.empty()
+    let url = bloody.core.url.Url.parse(full) ?? fallback
+    let page = bloody.core.engine.render(url, bloody.android.start_page(url), 360)
+    let boxes = page.layout.boxes.len()
+    let title = page.doc.title.clone()
+    app.title = if title.len() > 0 { title } else { "Bloody" }
+    app.content = bloody.core.engine.visible_text(page.doc)
+    app.status = "Rendered $boxes boxes | ${bloody.core.url.Url.to_str(url)}"
+}
+
+impl ui.App<Msg> for Model {
+    fn draw(app: Model, mut v: ui.View<Msg>) {
+        let t = ui.Theme.dark()
+        let root = v.style(ui.Style { bg: .Some(t.bg), pad: ui.Insets.all(14.0) })
+        let title_style = v.style(ui.Style { font: ui.Font.sized(20.0, ui.FACE_SEMIBOLD) })
+        let body_style = v.style(ui.Style { font: ui.Font.sized(15.0, ui.FACE_REGULAR) })
+        let muted = v.style(ui.Style { color: .Some(t.muted) })
+        let btn = ui.kit.ButtonStyle { kind: .Primary, size: .Md, radius: 8.0, fill: true }
+        v.col("root", ui.Box { w: .Fill, h: .Fill, gap: 12.0, style: root }) { mut v =>
+            v.row("top", ui.Box { gap: 8.0, align: .Center }) { mut v =>
+                v.text("brand", "Bloody", title_style)
+                v.field("address", "https://example.com", app.address, ui.FieldSpec { h: .Fixed { pt: 44.0 } }) { move s => .Address { t: move s } }
+                ui.kit.button(mut v, "go", "Go", btn, .Dark, .Go)
+            }
+            v.text("status", app.status, muted)
+            v.text("page-title", app.title, title_style)
+            v.text("content", app.content, body_style)
+        }
+    }
+
+    fn on(mut app: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) {
+        match msg {
+            .Address { t } => app.address = t
+            .Go => bloody.android.navigate(mut app)
+            .Home => bloody.android.navigate(mut app)
+        }
+    }
+}
+
+@export("blood_android_open")
+pub fn open(_snapshot: [u8]) -> u64 {
+    let app = Model {}
+    bloody.android.navigate(mut app)
+    std.hot.box_new<Handle>(Handle { surface: ui.android.Surface.new<Msg>(128, .Dark), app: app })
+}
+
+@export("blood_android_close")
+pub fn close(h: u64) -> bool {
+    let _ = std.hot.box_into_inner<Handle>(h)
+    true
+}
+
+@export("blood_android_snapshot")
+pub fn snapshot(_h: u64, mut _out: [u8]) -> u64 {
+    0
+}
+
+@export("blood_android_event")
+pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: bool, _text: [u8]) -> u32 {
+    let v = std.hot.box_take<Handle>(h)
+    let r = provide { ui.WindowHost } {
+        ui.android.route(mut v.surface.inner.window, mut v.app, ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns })
+        v.surface.frame(v.app, h)
+        v.surface.requests(0, false)
+    }
+    std.hot.box_put(h, move v)
+    r
+}

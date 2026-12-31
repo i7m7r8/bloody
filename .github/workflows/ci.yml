@@ -36,3 +36,40 @@ jobs:
           blood build bloody.core.main --opt z -o /tmp/bloody-core
           ls -l /tmp/bloody-core
           /tmp/bloody-core
+
+  android-apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install clang
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o /tmp/install-blood.sh
+          sh /tmp/install-blood.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Prepare Android host and engine sources
+        run: |
+          git clone --depth 1 --branch v0.0.28 https://github.com/anomalyco/blood /tmp/blood-src
+          mkdir -p bloody-android/host/mac bloody-android/host/android bloody-android/core
+          cp /tmp/blood-src/pkg/ui/ui_*.h bloody-android/host/
+          cp /tmp/blood-src/pkg/ui/mac/ui_types.h bloody-android/host/mac/
+          cp -r /tmp/blood-src/pkg/ui/android/. bloody-android/host/android/
+          cp bloody-core/src/url.blood bloody-core/src/html.blood bloody-core/src/css.blood bloody-core/src/layout.blood bloody-core/src/http.blood bloody-core/src/cache.blood bloody-core/src/engine.blood bloody-core/src/text.blood bloody-android/core/
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          if [ -d "$SDK/ndk" ]; then
+            echo "ANDROID_NDK_HOME=$(ls -d "$SDK"/ndk/* | sort -V | tail -1)" >> "$GITHUB_ENV"
+          fi
+      - name: Build Android cdylib
+        working-directory: bloody-android
+        run: blood build bloody.android.main --emit cdylib --target android-arm64 --opt z -o libbloody_app.so
+      - name: Package APK
+        run: bash scripts/build-apk.sh
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: bloody-android-apk
+          path: bloody.apk
