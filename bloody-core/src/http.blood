@@ -67,7 +67,7 @@ pub fn parse_response(input: str) -> Response {
         if line.len() > 0 {
             let colon = http_find_byte(line, 0, ':')
             if colon < line.len() {
-                let name = std.text.ascii_lower_str(line[0..colon].trim()).clone()
+                let name = bloody.core.text.lower_ascii(line[0..colon].trim())
                 let value = line[colon + 1..line.len()].trim().clone()
                 headers.push(Header { name: name, value: value })
             }
@@ -79,7 +79,7 @@ pub fn parse_response(input: str) -> Response {
 }
 
 pub fn header(resp: Response, name: str) -> Option<str> {
-    let want = std.text.ascii_lower_str(name).clone()
+    let want = bloody.core.text.lower_ascii(name)
     let i: u64 = 0
     while i < resp.headers.len() {
         if resp.headers[i].name == want { return .Some(resp.headers[i].value.clone()) }

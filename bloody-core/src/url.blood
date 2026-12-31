@@ -34,7 +34,7 @@ pub fn Url.parse(input: str) -> Option<Url> {
     if s.is_empty() { return .None }
     let sep = url_find(s, 0, "://")
     if sep >= s.len() { return .None }
-    let scheme = std.text.ascii_lower_str(s[0..sep]).clone()
+    let scheme = bloody.core.text.lower_ascii(s[0..sep])
     if scheme != "http" && scheme != "https" { return .None }
     let start = sep + 3
     let auth_end0 = s.len()
@@ -47,10 +47,9 @@ pub fn Url.parse(input: str) -> Option<Url> {
     let auth = s[start..auth_end]
     if auth.is_empty() { return .None }
     let colon = url_find(auth, 0, ":")
-    let host_part = if colon < auth.len() { auth[0..colon] } else { auth }
-    let port: u64 = if colon < auth.len() { std.num.parse_u64(auth[colon + 1..auth.len()]) ?? 0 } else { 0 }
-    let host_l = std.text.ascii_lower_str(host_part).clone()
+    let host_l = bloody.core.text.lower_ascii(if colon < auth.len() { auth[0..colon] } else { auth })
     if host_l.is_empty() { return .None }
+    let port: u64 = if colon < auth.len() { std.num.parse_u64(auth[colon + 1..auth.len()]) ?? 0 } else { 0 }
     let path_end = url_min(q, h)
     let path: str = if auth_end < path_end { s[auth_end..path_end].clone() } else { "/" }
     let query: str = if q < s.len() {
@@ -112,7 +111,7 @@ pub fn resolve(base: Url, reference: str) -> Url {
     if r.starts_with("?") {
         return Url {
             scheme: base.scheme.clone(), host: base.host.clone(), port: base.port,
-            path: base.path.clone(), query: r[1..r.len()].clone(), fragment: "".clone(),
+            path: base.path.clone(), query: r[1..r.len()].clone(), fragment: "",
         }
     }
     let dir_end: u64 = 0

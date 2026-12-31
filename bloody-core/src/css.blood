@@ -97,29 +97,29 @@ pub fn parse(input: str) -> Stylesheet {
             if brace >= n {
                 i = n
             } else {
-                let selector = clean[i..brace].trim()
+                let selector = clean[i..brace].trim().clone()
                 let close = css_find_byte(clean, brace + 1, '}')
                 let body_end = if close < n { close } else { n }
-                let body = clean[brace + 1..body_end]
+                let body = clean[brace + 1..body_end].clone()
                 let decls: Vec<Declaration> = []
-                let parts = body.split(";")
                 let k: u64 = 0
-                while k < parts.len() {
-                    let decl = parts[k].trim()
+                while k < body.len() {
+                    let semi = css_find_byte(body, k, ';')
+                    let decl = body[k..semi].trim()
                     if decl.len() > 0 {
                         let colon = css_find_byte(decl, 0, ':')
                         if colon < decl.len() {
-                            let name = std.text.ascii_lower_str(decl[0..colon].trim()).clone()
+                            let name = bloody.core.text.lower_ascii(decl[0..colon].trim())
                             let value = decl[colon + 1..decl.len()].trim().clone()
                             if name.len() > 0 && value.len() > 0 {
                                 decls.push(Declaration { name: name, value: value })
                             }
                         }
                     }
-                    k += 1
+                    k = semi + 1
                 }
                 if selector.len() > 0 {
-                    rules.push(Rule { selector: selector.clone(), declarations: decls })
+                    rules.push(Rule { selector: selector, declarations: decls })
                 }
                 i = if close < n { close + 1 } else { n }
             }
@@ -158,7 +158,7 @@ priv fn css_matches(sel: str, node: bloody.core.html.Node) -> bool {
     let p = all[i..all.len()]
     let j: u64 = 0
     while j < p.len() && p.byte(j) != '.' && p.byte(j) != '#' { j += 1 }
-    let tag = std.text.ascii_lower_str(p[0..j]).clone()
+    let tag = bloody.core.text.lower_ascii(p[0..j])
     if tag.len() > 0 && tag != "*" && node.tag != tag { return false }
     while j < p.len() {
         let kind = p.byte(j)
