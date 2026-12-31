@@ -1,0 +1,229 @@
+namespace bloody.core.html
+
+@derive(Copy, Eq)
+pub enum NodeKind { Document, Element, Text }
+
+pub struct Attr {
+    pub name: str
+    pub value: str
+}
+
+pub struct Node {
+    pub kind: NodeKind
+    pub tag: str
+    pub text: str
+    pub attrs: Vec<Attr>
+    pub parent: u64
+    pub children: Vec<u64>
+}
+
+pub struct Document {
+    pub nodes: Vec<Node>
+    pub title: str
+    pub style: str
+}
+
+priv fn html_starts_at(s: str, at: u64, pat: str) -> bool {
+    if at + pat.len() > s.len() { return false }
+    s[at..at + pat.len()] == pat
+}
+
+priv fn html_find_byte(s: str, from: u64, needle: u8) -> u64 {
+    let mut i = from
+    while i < s.len() {
+        if s.byte(i) == needle { return i }
+        i += 1
+    }
+    s.len()
+}
+
+priv fn html_find_sub(s: str, from: u64, pat: str) -> u64 {
+    let n = s.len()
+    let m = pat.len()
+    if m == 0 || from + m > n { return n }
+    let mut i = from
+    while i + m <= n {
+        if s[i..i + m] == pat { return i }
+        i += 1
+    }
+    n
+}
+
+priv fn html_is_ws(b: u8) -> bool {
+    b == ' ' || b == '\n' || b == '\r' || b == '\t'
+}
+
+priv fn html_is_void(tag: str) -> bool {
+    tag == "area" || tag == "base" || tag == "br" || tag == "col" || tag == "embed"
+        || tag == "hr" || tag == "img" || tag == "input" || tag == "link" || tag == "meta"
+        || tag == "source" || tag == "track" || tag == "wbr"
+}
+
+priv fn html_decode_entities(input: str) -> str {
+    let n = input.len()
+    let mut out = ""
+    let mut i: u64 = 0
+    while i < n {
+        if input.byte(i) == '&' {
+            let semi = html_find_byte(input, i + 1, ';')
+            if semi < n && semi - i <= 10 {
+                let ent = input[i + 1..semi]
+                let mut done = true
+                if ent == "amp" { out.push("&") }
+                else if ent == "lt" { out.push("<") }
+                else if ent == "gt" { out.push(">") }
+                else if ent == "quot" { out.push("\"") }
+                else if ent == "apos" || ent == "#39" { out.push("'") }
+                else if ent == "nbsp" || ent == "#160" { out.push(" ") }
+                else { done = false }
+                if done { i = semi + 1 } else { out.push("&"); i += 1 }
+            } else { out.push("&"); i += 1 }
+        } else {
+            let start = i
+            while i < n && input.byte(i) != '&' { i += 1 }
+            out.push(input[start..i])
+        }
+    }
+    out
+}
+
+priv fn html_parse_attrs(rest: str) -> Vec<Attr> {
+    let mut attrs: Vec<Attr> = []
+    let n = rest.len()
+    let mut i: u64 = 0
+    while i < n {
+        while i < n && html_is_ws(rest.byte(i)) { i += 1 }
+        if i >= n { break }
+        let ns = i
+        while i < n && !html_is_ws(rest.byte(i)) && rest.byte(i) != '=' { i += 1 }
+        let name = std.text.ascii_lower_str(rest[ns..i])
+        let mut j = i
+        while j < n && html_is_ws(rest.byte(j)) { j += 1 }
+        let mut value: str = ""
+        if j < n && rest.byte(j) == '=' {
+            j += 1
+            while j < n && html_is_ws(rest.byte(j)) { j += 1 }
+            if j < n && (rest.byte(j) == '"' || rest.byte(j) == '\'') {
+                let quote = rest.byte(j)
+                j += 1
+                let vs = j
+                while j < n && rest.byte(j) != quote { j += 1 }
+                value = html_decode_entities(rest[vs..j])
+                if j < n { j += 1 }
+            } else {
+                let vs = j
+                while j < n && !html_is_ws(rest.byte(j)) && rest.byte(j) != '>' { j += 1 }
+                value = html_decode_entities(rest[vs..j])
+            }
+        }
+        if name.len() > 0 { attrs.push(Attr { name: name, value: value }) }
+        i = j
+    }
+    attrs
+}
+
+pub fn parse(input: str) -> Document {
+    let mut nodes: Vec<Node> = []
+    nodes.push(Node { kind: NodeKind.Document, tag: "", text: "", attrs: [], parent: 0, children: [] })
+    let mut stack: Vec<u64> = []
+    stack.push(0)
+    let mut sp: u64 = 1
+    let mut title: str = ""
+    let mut style: str = ""
+    let n = input.len()
+    let mut i: u64 = 0
+    while i < n {
+        if input.byte(i) == '<' {
+            if html_starts_at(input, i, "<!--") {
+                let end = html_find_sub(input, i + 4, "-->")
+                if end >= n { i = n } else { i = end + 3 }
+            } else if html_starts_at(input, i, "<!") || html_starts_at(input, i, "<?") {
+                let gt = html_find_byte(input, i + 1, '>')
+                if gt >= n { i = n } else { i = gt + 1 }
+            } else if html_starts_at(input, i, "</") {
+                let gt = html_find_byte(input, i + 2, '>')
+                if gt >= n { i = n } else {
+                    let name = std.text.ascii_lower_str(input[i + 2..gt].trim())
+                    if sp > 1 {
+                        let top = stack[sp - 1]
+                        if nodes[top].tag == name { sp -= 1 }
+                    }
+                    i = gt + 1
+                }
+            } else {
+                let gt = html_find_byte(input, i + 1, '>')
+                if gt >= n { i = n } else {
+                    let raw_all = input[i + 1..gt]
+                    let mut raw = raw_all
+                    let mut self_close = false
+                    if raw_all.ends_with("/") {
+                        self_close = true
+                        raw = raw_all[0..raw_all.len() - 1]
+                    }
+                    let mut ne: u64 = 0
+                    while ne < raw.len() && !html_is_ws(raw.byte(ne)) { ne += 1 }
+                    let tag = std.text.ascii_lower_str(raw[0..ne])
+                    if tag.len() > 0 {
+                        let attrs = html_parse_attrs(raw[ne..raw.len()])
+                        let parent = stack[sp - 1]
+                        let id = nodes.len()
+                        let void = html_is_void(tag)
+                        nodes.push(Node { kind: NodeKind.Element, tag: tag, text: "", attrs: attrs, parent: parent, children: [] })
+                        nodes[parent].children.push(id)
+                        if !self_close && !void {
+                            if sp < stack.len() { stack[sp] = id } else { stack.push(id) }
+                            sp += 1
+                        }
+                    }
+                    i = gt + 1
+                }
+            }
+        } else {
+            let lt = html_find_byte(input, i, '<')
+            let raw = input[i..lt]
+            let parent = stack[sp - 1]
+            if nodes[parent].tag == "title" {
+                let decoded = html_decode_entities(raw)
+                let t = decoded.trim()
+                if t.len() > 0 {
+                    if title.len() > 0 { title.push(" ") }
+                    title.push(t)
+                }
+            } else if nodes[parent].tag == "style" {
+                style.push(raw)
+            } else {
+                let decoded = html_decode_entities(raw)
+                let t = decoded.trim()
+                if t.len() > 0 {
+                    let id = nodes.len()
+                    nodes.push(Node { kind: NodeKind.Text, tag: "", text: t.to_owned(), attrs: [], parent: parent, children: [] })
+                    nodes[parent].children.push(id)
+                }
+            }
+            i = lt
+        }
+    }
+    Document { nodes: nodes, title: title, style: style }
+}
+
+pub fn find_first(doc: Document, tag: str) -> Option<u64> {
+    let mut i: u64 = 1
+    while i < doc.nodes.len() {
+        if doc.nodes[i].kind == NodeKind.Element && doc.nodes[i].tag == tag { return .Some(i) }
+        i += 1
+    }
+    .None
+}
+
+pub fn visible_text(doc: Document) -> str {
+    let mut out = ""
+    let mut i: u64 = 1
+    while i < doc.nodes.len() {
+        if doc.nodes[i].kind == NodeKind.Text {
+            if out.len() > 0 { out.push(" ") }
+            out.push(doc.nodes[i].text)
+        }
+        i += 1
+    }
+    out
+}

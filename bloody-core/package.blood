@@ -1,0 +1,6 @@
+/// bloody-core: pure-Blood browser engine core. No external packages.
+Package {
+    name: "bloody_core"
+    version: "0.1.0"
+    entry: "bloody.core.main"
+}
