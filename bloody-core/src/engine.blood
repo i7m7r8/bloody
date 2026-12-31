@@ -1,0 +1,69 @@
+namespace bloody.core.engine
+
+pub struct Page {
+    pub url: bloody.core.url.Url
+    pub doc: bloody.core.html.Document
+    pub sheet: bloody.core.css.Stylesheet
+    pub layout: bloody.core.layout.Layout
+}
+
+pub struct History {
+    pub entries: Vec<bloody.core.url.Url>
+    pub index: u64
+}
+
+pub fn History.new() -> History {
+    History { entries: [], index: 0 }
+}
+
+pub fn History.push(mut h: History, url: bloody.core.url.Url) {
+    let keep = h.index + 1
+    let next: Vec<bloody.core.url.Url> = []
+    let i: u64 = 0
+    while i < keep && i < h.entries.len() {
+        next.push(h.entries[i].clone())
+        i += 1
+    }
+    next.push(url)
+    let last = next.len() - 1
+    h.entries = next
+    h.index = last
+}
+
+pub fn History.current(h: History) -> Option<bloody.core.url.Url> {
+    if h.entries.len() == 0 || h.index >= h.entries.len() { return .None }
+    .Some(h.entries[h.index].clone())
+}
+
+pub fn History.back(mut h: History) -> bool {
+    if h.index > 0 {
+        h.index -= 1
+        return true
+    }
+    false
+}
+
+pub fn History.forward(mut h: History) -> bool {
+    if h.index + 1 < h.entries.len() {
+        h.index += 1
+        return true
+    }
+    false
+}
+
+pub fn render(url: bloody.core.url.Url, source: str, width: u64) -> Page {
+    let doc = bloody.core.html.parse(source)
+    let sheet = bloody.core.css.parse(doc.style)
+    let lay = bloody.core.layout.compute(doc, sheet, width)
+    Page { url: url, doc: doc, sheet: sheet, layout: lay }
+}
+
+pub fn visible_text(doc: bloody.core.html.Document) -> str {
+    bloody.core.html.visible_text(doc)
+}
+
+pub fn render_demo() -> Page {
+    let html = r#"<!doctype html><html><head><title>Bloody</title><style>body { font-size: 18px; padding: 8px } .hero { margin: 12px; padding: 16px; font-size: 24px } p { margin: 4px }</style></head><body><div class="hero">Hello from Bloody</div><p>Written in Blood.</p></body></html>"#
+    let base = bloody.core.url.Url.parse("https://bloody.local/") ?? bloody.core.url.Url.empty()
+    render(base, html, 800)
+}

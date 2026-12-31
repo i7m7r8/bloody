@@ -17,7 +17,7 @@ priv fn url_find(s: str, from: u64, pat: str) -> u64 {
     let n = s.len()
     let m = pat.len()
     if m == 0 || from + m > n { return n }
-    let mut i = from
+    let i: u64 = from
     while i + m <= n {
         if s[i..i + m] == pat { return i }
         i += 1
@@ -25,7 +25,9 @@ priv fn url_find(s: str, from: u64, pat: str) -> u64 {
     n
 }
 
-priv fn url_min(a: u64, b: u64) -> u64 { if a < b { a } else { b } }
+priv fn url_min(a: u64, b: u64) -> u64 {
+    if a < b { a } else { b }
+}
 
 pub fn Url.parse(input: str) -> Option<Url> {
     let s = input.trim()
@@ -35,43 +37,35 @@ pub fn Url.parse(input: str) -> Option<Url> {
     let scheme = std.text.ascii_lower_str(s[0..sep])
     if scheme != "http" && scheme != "https" { return .None }
     let start = sep + 3
-    let mut auth_end = s.len()
+    let auth_end0 = s.len()
     let q = url_find(s, start, "?")
     let h = url_find(s, start, "#")
     let sl = url_find(s, start, "/")
-    if sl < auth_end { auth_end = sl }
-    if q < auth_end { auth_end = q }
-    if h < auth_end { auth_end = h }
+    let auth_end1 = url_min(auth_end0, sl)
+    let auth_end2 = url_min(auth_end1, q)
+    let auth_end = url_min(auth_end2, h)
     let auth = s[start..auth_end]
     if auth.is_empty() { return .None }
-    let mut host = auth
-    let mut port: u64 = 0
     let colon = url_find(auth, 0, ":")
+    let host_part = if colon < auth.len() { auth[0..colon] } else { auth }
+    let mut port: u64 = 0
     if colon < auth.len() {
-        host = auth[0..colon]
-        let ps = auth[colon + 1..auth.len()]
-        port = std.num.parse_u64(ps) ?? 0
+        port = std.num.parse_u64(auth[colon + 1..auth.len()]) ?? 0
     }
-    let host_l = std.text.ascii_lower_str(host)
+    let host_l = std.text.ascii_lower_str(host_part)
     if host_l.is_empty() { return .None }
     let path_end = url_min(q, h)
-    let mut path: str = "/"
-    if auth_end < path_end {
-        let p = s[auth_end..path_end]
-        if p.len() > 0 { path = p.to_owned() }
-    }
-    let mut query = ""
-    if q < s.len() {
+    let path: str = if auth_end < path_end { s[auth_end..path_end].to_owned() } else { "/" }
+    let query: str = if q < s.len() {
         let q_end = if h < s.len() { h } else { s.len() }
-        if q + 1 <= q_end { query = s[q + 1..q_end].to_owned() }
-    }
-    let mut fragment = ""
-    if h < s.len() { fragment = s[h + 1..s.len()].to_owned() }
+        if q + 1 <= q_end { s[q + 1..q_end].to_owned() } else { "" }
+    } else { "" }
+    let fragment: str = if h < s.len() { s[h + 1..s.len()].to_owned() } else { "" }
     .Some(Url { scheme: scheme, host: host_l, port: port, path: path, query: query, fragment: fragment })
 }
 
 pub fn Url.origin(u: Url) -> str {
-    let mut out = ""
+    let out = ""
     out.push(u.scheme)
     out.push("://")
     out.push(u.host)
@@ -83,10 +77,16 @@ pub fn Url.origin(u: Url) -> str {
 }
 
 pub fn Url.to_str(u: Url) -> str {
-    let mut out = Url.origin(u)
+    let out = Url.origin(u)
     out.push(u.path)
-    if !u.query.is_empty() { out.push("?"); out.push(u.query) }
-    if !u.fragment.is_empty() { out.push("#"); out.push(u.fragment) }
+    if !u.query.is_empty() {
+        out.push("?")
+        out.push(u.query)
+    }
+    if !u.fragment.is_empty() {
+        out.push("#")
+        out.push(u.fragment)
+    }
     out
 }
 
@@ -118,8 +118,8 @@ pub fn resolve(base: Url, reference: str) -> Url {
             path: base.path.to_owned(), query: r[1..r.len()].to_owned(), fragment: "".to_owned(),
         }
     }
-    let mut dir_end: u64 = 0
-    let mut i: u64 = 0
+    let dir_end: u64 = 0
+    let i: u64 = 0
     while i < base.path.len() {
         if base.path.byte(i) == '/' { dir_end = i + 1 }
         i += 1

@@ -29,7 +29,7 @@ priv fn html_starts_at(s: str, at: u64, pat: str) -> bool {
 }
 
 priv fn html_find_byte(s: str, from: u64, needle: u8) -> u64 {
-    let mut i = from
+    let i: u64 = from
     while i < s.len() {
         if s.byte(i) == needle { return i }
         i += 1
@@ -41,7 +41,7 @@ priv fn html_find_sub(s: str, from: u64, pat: str) -> u64 {
     let n = s.len()
     let m = pat.len()
     if m == 0 || from + m > n { return n }
-    let mut i = from
+    let i: u64 = from
     while i + m <= n {
         if s[i..i + m] == pat { return i }
         i += 1
@@ -61,14 +61,14 @@ priv fn html_is_void(tag: str) -> bool {
 
 priv fn html_decode_entities(input: str) -> str {
     let n = input.len()
-    let mut out = ""
-    let mut i: u64 = 0
+    let out = ""
+    let i: u64 = 0
     while i < n {
         if input.byte(i) == '&' {
             let semi = html_find_byte(input, i + 1, ';')
             if semi < n && semi - i <= 10 {
                 let ent = input[i + 1..semi]
-                let mut done = true
+                let done = true
                 if ent == "amp" { out.push("&") }
                 else if ent == "lt" { out.push("<") }
                 else if ent == "gt" { out.push(">") }
@@ -76,8 +76,16 @@ priv fn html_decode_entities(input: str) -> str {
                 else if ent == "apos" || ent == "#39" { out.push("'") }
                 else if ent == "nbsp" || ent == "#160" { out.push(" ") }
                 else { done = false }
-                if done { i = semi + 1 } else { out.push("&"); i += 1 }
-            } else { out.push("&"); i += 1 }
+                if done {
+                    i = semi + 1
+                } else {
+                    out.push("&")
+                    i += 1
+                }
+            } else {
+                out.push("&")
+                i += 1
+            }
         } else {
             let start = i
             while i < n && input.byte(i) != '&' { i += 1 }
@@ -88,18 +96,18 @@ priv fn html_decode_entities(input: str) -> str {
 }
 
 priv fn html_parse_attrs(rest: str) -> Vec<Attr> {
-    let mut attrs: Vec<Attr> = []
+    let attrs: Vec<Attr> = []
     let n = rest.len()
-    let mut i: u64 = 0
+    let i: u64 = 0
     while i < n {
         while i < n && html_is_ws(rest.byte(i)) { i += 1 }
         if i >= n { break }
         let ns = i
         while i < n && !html_is_ws(rest.byte(i)) && rest.byte(i) != '=' { i += 1 }
         let name = std.text.ascii_lower_str(rest[ns..i])
-        let mut j = i
+        let j = i
         while j < n && html_is_ws(rest.byte(j)) { j += 1 }
-        let mut value: str = ""
+        let value: str = ""
         if j < n && rest.byte(j) == '=' {
             j += 1
             while j < n && html_is_ws(rest.byte(j)) { j += 1 }
@@ -123,15 +131,15 @@ priv fn html_parse_attrs(rest: str) -> Vec<Attr> {
 }
 
 pub fn parse(input: str) -> Document {
-    let mut nodes: Vec<Node> = []
+    let nodes: Vec<Node> = []
     nodes.push(Node { kind: NodeKind.Document, tag: "", text: "", attrs: [], parent: 0, children: [] })
-    let mut stack: Vec<u64> = []
+    let stack: Vec<u64> = []
     stack.push(0)
-    let mut sp: u64 = 1
-    let mut title: str = ""
-    let mut style: str = ""
+    let sp: u64 = 1
+    let title: str = ""
+    let style: str = ""
     let n = input.len()
-    let mut i: u64 = 0
+    let i: u64 = 0
     while i < n {
         if input.byte(i) == '<' {
             if html_starts_at(input, i, "<!--") {
@@ -154,13 +162,9 @@ pub fn parse(input: str) -> Document {
                 let gt = html_find_byte(input, i + 1, '>')
                 if gt >= n { i = n } else {
                     let raw_all = input[i + 1..gt]
-                    let mut raw = raw_all
-                    let mut self_close = false
-                    if raw_all.ends_with("/") {
-                        self_close = true
-                        raw = raw_all[0..raw_all.len() - 1]
-                    }
-                    let mut ne: u64 = 0
+                    let self_close = raw_all.ends_with("/")
+                    let raw = if self_close { raw_all[0..raw_all.len() - 1] } else { raw_all }
+                    let ne: u64 = 0
                     while ne < raw.len() && !html_is_ws(raw.byte(ne)) { ne += 1 }
                     let tag = std.text.ascii_lower_str(raw[0..ne])
                     if tag.len() > 0 {
@@ -171,7 +175,11 @@ pub fn parse(input: str) -> Document {
                         nodes.push(Node { kind: NodeKind.Element, tag: tag, text: "", attrs: attrs, parent: parent, children: [] })
                         nodes[parent].children.push(id)
                         if !self_close && !void {
-                            if sp < stack.len() { stack[sp] = id } else { stack.push(id) }
+                            if sp < stack.len() {
+                                stack[sp] = id
+                            } else {
+                                stack.push(id)
+                            }
                             sp += 1
                         }
                     }
@@ -207,7 +215,7 @@ pub fn parse(input: str) -> Document {
 }
 
 pub fn find_first(doc: Document, tag: str) -> Option<u64> {
-    let mut i: u64 = 1
+    let i: u64 = 1
     while i < doc.nodes.len() {
         if doc.nodes[i].kind == NodeKind.Element && doc.nodes[i].tag == tag { return .Some(i) }
         i += 1
@@ -216,8 +224,8 @@ pub fn find_first(doc: Document, tag: str) -> Option<u64> {
 }
 
 pub fn visible_text(doc: Document) -> str {
-    let mut out = ""
-    let mut i: u64 = 1
+    let out = ""
+    let i: u64 = 1
     while i < doc.nodes.len() {
         if doc.nodes[i].kind == NodeKind.Text {
             if out.len() > 0 { out.push(" ") }

@@ -1,0 +1,20 @@
+namespace bloody.core.cache
+
+/// Page cache uses Blood's std.compress.zstd codec: small, checksummed frames.
+pub const MAX_PAGE_BYTES: u64 = 16_777_216
+
+pub fn pack(html: str) -> Vec<u8> {
+    let raw: Vec<u8> = std.bytes.of_str(html)
+    std.compress.zstd.compress(raw.view_of())
+}
+
+pub fn unpack(compressed: [u8]) -> str {
+    let raw: Vec<u8> = std.compress.zstd.decompress(compressed, MAX_PAGE_BYTES) ?? []
+    std.text.from_utf8(raw) ?? ""
+}
+
+/// Compressed size as a percentage of the original (0-100).
+pub fn ratio(original: str, packed: [u8]) -> u64 {
+    if original.len() == 0 { return 0 }
+    packed.len() * 100 / original.len()
+}

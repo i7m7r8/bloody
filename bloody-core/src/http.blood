@@ -1,0 +1,89 @@
+namespace bloody.core.http
+
+pub struct Header {
+    pub name: str
+    pub value: str
+}
+
+pub struct Response {
+    pub status: u64
+    pub reason: str
+    pub headers: Vec<Header>
+    pub body: str
+}
+
+priv fn http_find_byte(s: str, from: u64, needle: u8) -> u64 {
+    let i: u64 = from
+    while i < s.len() {
+        if s.byte(i) == needle { return i }
+        i += 1
+    }
+    s.len()
+}
+
+priv fn http_find_sub(s: str, from: u64, pat: str) -> u64 {
+    let n = s.len()
+    let m = pat.len()
+    if m == 0 || from + m > n { return n }
+    let i: u64 = from
+    while i + m <= n {
+        if s[i..i + m] == pat { return i }
+        i += 1
+    }
+    n
+}
+
+pub fn build_get(host: str, target: str) -> str {
+    let out = "GET "
+    out.push(target)
+    out.push(" HTTP/1.1\r\nHost: ")
+    out.push(host)
+    out.push("\r\nUser-Agent: Bloody/0.1\r\nAccept: text/html,text/css;q=0.9,*/*;q=0.8\r\nAccept-Encoding: zstd\r\nConnection: close\r\n\r\n")
+    out
+}
+
+pub fn parse_response(input: str) -> Response {
+    let n = input.len()
+    let head_end = http_find_sub(input, 0, "\r\n\r\n")
+    let head = if head_end < n { input[0..head_end] } else { input }
+    let body: str = if head_end < n { input[head_end + 4..n].to_owned() } else { "" }
+    let line_end = http_find_sub(head, 0, "\r\n")
+    let status_line = head[0..line_end]
+    let mut status: u64 = 0
+    let reason: str = ""
+    let sp1 = http_find_byte(status_line, 0, ' ')
+    if sp1 < status_line.len() {
+        let s1 = sp1 + 1
+        while s1 < status_line.len() && status_line.byte(s1) == ' ' { s1 += 1 }
+        let sp2 = http_find_byte(status_line, s1, ' ')
+        status = std.num.parse_u64(status_line[s1..sp2].trim()) ?? 0
+        if sp2 < status_line.len() { reason = status_line[sp2 + 1..status_line.len()].trim().to_owned() }
+    }
+    let headers: Vec<Header> = []
+    let pos = if line_end < head.len() { line_end + 2 } else { head.len() }
+    while pos < head.len() {
+        let le = http_find_sub(head, pos, "\r\n")
+        let line = head[pos..le].trim()
+        if line.len() > 0 {
+            let colon = http_find_byte(line, 0, ':')
+            if colon < line.len() {
+                let name = std.text.ascii_lower_str(line[0..colon].trim())
+                let value = line[colon + 1..line.len()].trim().to_owned()
+                headers.push(Header { name: name, value: value })
+            }
+        }
+        if le >= head.len() { break }
+        pos = le + 2
+    }
+    Response { status: status, reason: reason, headers: headers, body: body }
+}
+
+pub fn header(resp: Response, name: str) -> Option<str> {
+    let want = std.text.ascii_lower_str(name)
+    let i: u64 = 0
+    while i < resp.headers.len() {
+        if resp.headers[i].name == want { return .Some(resp.headers[i].value.to_owned()) }
+        i += 1
+    }
+    .None
+}
