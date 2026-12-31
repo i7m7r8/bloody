@@ -48,10 +48,7 @@ pub fn Url.parse(input: str) -> Option<Url> {
     if auth.is_empty() { return .None }
     let colon = url_find(auth, 0, ":")
     let host_part = if colon < auth.len() { auth[0..colon] } else { auth }
-    let mut port: u64 = 0
-    if colon < auth.len() {
-        port = std.num.parse_u64(auth[colon + 1..auth.len()]) ?? 0
-    }
+    let port: u64 = if colon < auth.len() { std.num.parse_u64(auth[colon + 1..auth.len()]) ?? 0 } else { 0 }
     let host_l = std.text.ascii_lower_str(host_part)
     if host_l.is_empty() { return .None }
     let path_end = url_min(q, h)

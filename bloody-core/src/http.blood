@@ -49,7 +49,7 @@ pub fn parse_response(input: str) -> Response {
     let body: str = if head_end < n { input[head_end + 4..n].to_owned() } else { "" }
     let line_end = http_find_sub(head, 0, "\r\n")
     let status_line = head[0..line_end]
-    let mut status: u64 = 0
+    let status: u64 = 0
     let reason: str = ""
     let sp1 = http_find_byte(status_line, 0, ' ')
     if sp1 < status_line.len() {
