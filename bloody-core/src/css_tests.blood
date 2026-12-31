@@ -1,0 +1,30 @@
+namespace bloody.core.css
+
+priv fn css_test_node(tag: str, id: str, class: str) -> bloody.core.html.Node {
+    let attrs: Vec<bloody.core.html.Attr> = []
+    if id.len() > 0 {
+        attrs.push(bloody.core.html.Attr { name: "id".to_owned(), value: id.to_owned() })
+    }
+    if class.len() > 0 {
+        attrs.push(bloody.core.html.Attr { name: "class".to_owned(), value: class.to_owned() })
+    }
+    bloody.core.html.Node {
+        kind: bloody.core.html.NodeKind.Element, tag: tag.to_owned(), text: "".to_owned(),
+        attrs: attrs, parent: 0, children: [],
+    }
+}
+
+test "parses rules and applies matching styles" {
+    let sheet = parse("/* c */ p { margin: 4px; color: #111 } .hero { padding: 16px; font-size: 24px } #main { display: none } @media screen { p { margin: 99px } }")
+    assert sheet.rules.len() == 3
+    let p = css_test_node("p", "", "")
+    let cp = compute(sheet, p)
+    assert cp.margin == 4
+    assert cp.padding == 0
+    assert cp.color == "#111"
+    let hero = css_test_node("div", "main", "hero big")
+    let ch = compute(sheet, hero)
+    assert ch.padding == 16
+    assert ch.font_size == 24
+    assert ch.display == "none"
+}

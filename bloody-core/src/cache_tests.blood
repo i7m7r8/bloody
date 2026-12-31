@@ -1,0 +1,17 @@
+namespace bloody.core.cache
+
+test "zstd page cache round-trips and shrinks repeated html" {
+    let src = "<html><body><p>Hello Bloody</p></body></html>"
+    let packed = pack(src)
+    assert packed.len() > 0
+    assert unpack(packed.view_of()) == src
+    let big = ""
+    let i: u64 = 0
+    while i < 64 {
+        big.push("<div class=\"row\">Bloody browser engine row</div>")
+        i += 1
+    }
+    let z = pack(big)
+    assert z.len() < big.len()
+    assert unpack(z.view_of()) == big
+}

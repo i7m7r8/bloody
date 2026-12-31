@@ -1,0 +1,17 @@
+namespace bloody.core.layout
+
+test "lays out blocks top to bottom with styles" {
+    let html = "<html><body><div class=\"a\">One</div><p>Two</p><div class=\"skip\">x</div></body></html>"
+    let doc = bloody.core.html.parse(html)
+    let sheet = bloody.core.css.parse(".a { margin: 10px; padding: 5px; font-size: 20px } p { margin: 2px; font-size: 16px } .skip { display: none }")
+    let lay = compute(doc, sheet, 400)
+    assert lay.boxes.len() == 4
+    assert lay.boxes[0].y == 0
+    assert lay.boxes[1].y == 16
+    assert lay.boxes[2].x == 10
+    assert lay.boxes[2].y == 42
+    assert lay.boxes[2].w == 380
+    assert lay.boxes[2].h == 30
+    assert lay.boxes[3].y == 84
+    assert lay.height == 102
+}

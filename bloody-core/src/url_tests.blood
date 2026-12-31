@@ -1,0 +1,35 @@
+namespace bloody.core.url
+
+test "parses a full https url" {
+    let u = Url.parse("https://Example.com:8443/a/b?x=1#frag") ?? Url.empty()
+    assert u.scheme == "https"
+    assert u.host == "example.com"
+    assert u.port == 8443
+    assert u.path == "/a/b"
+    assert u.query == "x=1"
+    assert u.fragment == "frag"
+    assert Url.to_str(u) == "https://example.com:8443/a/b?x=1#frag"
+}
+
+test "fills defaults for short urls" {
+    let u = Url.parse("http://localhost") ?? Url.empty()
+    assert u.path == "/"
+    assert u.port == 0
+    assert u.query == ""
+    assert Url.origin(u) == "http://localhost"
+    assert Url.parse("ftp://example.com") is .None
+}
+
+test "resolves relative references" {
+    let base = Url.parse("https://example.com/dir/page.html") ?? Url.empty()
+    let abs = resolve(base, "https://other.test/x")
+    assert abs.host == "other.test"
+    assert abs.path == "/x"
+    let root = resolve(base, "/top")
+    assert root.host == "example.com"
+    assert root.path == "/top"
+    let rel = resolve(base, "next.html")
+    assert rel.path == "/dir/next.html"
+    let frag = resolve(base, "#frag")
+    assert frag.fragment == "frag"
+}

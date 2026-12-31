@@ -1,0 +1,23 @@
+namespace bloody.core.engine
+
+test "renders a page through the full pipeline" {
+    let url = bloody.core.url.Url.parse("https://example.com/") ?? bloody.core.url.Url.empty()
+    let page = render(url, "<html><head><title>T</title><style>p { margin: 6px; font-size: 20px }</style></head><body><p>Hello</p></body></html>", 300)
+    assert page.doc.title == "T"
+    assert page.layout.boxes.len() == 3
+    assert visible_text(page.doc) == "Hello"
+}
+
+test "history supports push, back and forward" {
+    let h = History.new()
+    let a = bloody.core.url.Url.parse("https://a.test/") ?? bloody.core.url.Url.empty()
+    let b = bloody.core.url.Url.parse("https://b.test/") ?? bloody.core.url.Url.empty()
+    h.push(a)
+    h.push(b)
+    assert h.entries.len() == 2
+    assert h.index == 1
+    assert History.back(mut h)
+    assert h.index == 0
+    assert History.forward(mut h)
+    assert h.index == 1
+}

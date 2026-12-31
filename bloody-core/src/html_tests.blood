@@ -1,0 +1,23 @@
+namespace bloody.core.html
+
+test "parses elements, attributes, title and style" {
+    let src = "<!doctype html><html><head><title>Hi &amp; Bye</title><style>p { color: red }</style></head><body><div id=\"main\" class=\"hero big\"><p>Hello <b>world</b></p><img src=x></div></body></html>"
+    let doc = parse(src)
+    assert doc.title == "Hi & Bye"
+    assert doc.style.contains("color: red")
+    assert doc.nodes[0].kind == NodeKind.Document
+    let div = find_first(doc, "div") ?? 0
+    assert div > 0
+    assert doc.nodes[div].attrs.len() == 2
+    assert doc.nodes[div].attrs[0].name == "id"
+    assert doc.nodes[div].attrs[0].value == "main"
+    assert doc.nodes[div].attrs[1].name == "class"
+    assert doc.nodes[div].attrs[1].value == "hero big"
+    assert visible_text(doc) == "Hello world"
+}
+
+test "handles comments and void tags" {
+    let doc = parse("<!-- x --><p>a<br>b</p>")
+    assert visible_text(doc) == "a b"
+    assert find_first(doc, "br") is .Some(_)
+}
