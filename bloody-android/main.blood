@@ -58,7 +58,7 @@ impl ui.App<Msg> for Model {
 
     fn on(mut app: Model, msg: Msg, mut cmds: ui.Cmds<Msg>) {
         match msg {
-            .Address { t } => app.address = t
+            .Address { t } => app.address = t.clone()
             .Go => bloody.android.navigate(mut app)
             .Home => bloody.android.navigate(mut app)
         }
