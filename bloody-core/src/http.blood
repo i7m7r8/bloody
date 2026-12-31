@@ -46,7 +46,7 @@ pub fn parse_response(input: str) -> Response {
     let n = input.len()
     let head_end = http_find_sub(input, 0, "\r\n\r\n")
     let head = if head_end < n { input[0..head_end] } else { input }
-    let body: str = if head_end < n { input[head_end + 4..n].to_owned() } else { "" }
+    let body: str = if head_end < n { input[head_end + 4..n].clone() } else { "" }
     let line_end = http_find_sub(head, 0, "\r\n")
     let status_line = head[0..line_end]
     let status: u64 = 0
@@ -57,7 +57,7 @@ pub fn parse_response(input: str) -> Response {
         while s1 < status_line.len() && status_line.byte(s1) == ' ' { s1 += 1 }
         let sp2 = http_find_byte(status_line, s1, ' ')
         status = std.num.parse_u64(status_line[s1..sp2].trim()) ?? 0
-        if sp2 < status_line.len() { reason = status_line[sp2 + 1..status_line.len()].trim().to_owned() }
+        if sp2 < status_line.len() { reason = status_line[sp2 + 1..status_line.len()].trim().clone() }
     }
     let headers: Vec<Header> = []
     let pos = if line_end < head.len() { line_end + 2 } else { head.len() }
@@ -67,8 +67,8 @@ pub fn parse_response(input: str) -> Response {
         if line.len() > 0 {
             let colon = http_find_byte(line, 0, ':')
             if colon < line.len() {
-                let name = std.text.ascii_lower_str(line[0..colon].trim())
-                let value = line[colon + 1..line.len()].trim().to_owned()
+                let name = std.text.ascii_lower_str(line[0..colon].trim()).clone()
+                let value = line[colon + 1..line.len()].trim().clone()
                 headers.push(Header { name: name, value: value })
             }
         }
@@ -79,10 +79,10 @@ pub fn parse_response(input: str) -> Response {
 }
 
 pub fn header(resp: Response, name: str) -> Option<str> {
-    let want = std.text.ascii_lower_str(name)
+    let want = std.text.ascii_lower_str(name).clone()
     let i: u64 = 0
     while i < resp.headers.len() {
-        if resp.headers[i].name == want { return .Some(resp.headers[i].value.to_owned()) }
+        if resp.headers[i].name == want { return .Some(resp.headers[i].value.clone()) }
         i += 1
     }
     .None

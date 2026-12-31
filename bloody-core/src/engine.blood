@@ -24,7 +24,7 @@ pub fn History.push(mut h: History, url: bloody.core.url.Url) {
         next.push(h.entries[i].clone())
         i += 1
     }
-    next.push(url)
+    next.push(url.clone())
     let last = next.len() - 1
     h.entries = next
     h.index = last

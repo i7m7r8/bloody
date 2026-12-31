@@ -104,7 +104,7 @@ priv fn html_parse_attrs(rest: str) -> Vec<Attr> {
         if i >= n { break }
         let ns = i
         while i < n && !html_is_ws(rest.byte(i)) && rest.byte(i) != '=' { i += 1 }
-        let name = std.text.ascii_lower_str(rest[ns..i])
+        let name = std.text.ascii_lower_str(rest[ns..i]).clone()
         let j = i
         while j < n && html_is_ws(rest.byte(j)) { j += 1 }
         let value: str = ""
@@ -151,7 +151,7 @@ pub fn parse(input: str) -> Document {
             } else if html_starts_at(input, i, "</") {
                 let gt = html_find_byte(input, i + 2, '>')
                 if gt >= n { i = n } else {
-                    let name = std.text.ascii_lower_str(input[i + 2..gt].trim())
+                    let name = std.text.ascii_lower_str(input[i + 2..gt].trim()).clone()
                     if sp > 1 {
                         let top = stack[sp - 1]
                         if nodes[top].tag == name { sp -= 1 }
@@ -166,7 +166,7 @@ pub fn parse(input: str) -> Document {
                     let raw = if self_close { raw_all[0..raw_all.len() - 1] } else { raw_all }
                     let ne: u64 = 0
                     while ne < raw.len() && !html_is_ws(raw.byte(ne)) { ne += 1 }
-                    let tag = std.text.ascii_lower_str(raw[0..ne])
+                    let tag = std.text.ascii_lower_str(raw[0..ne]).clone()
                     if tag.len() > 0 {
                         let attrs = html_parse_attrs(raw[ne..raw.len()])
                         let parent = stack[sp - 1]
@@ -204,7 +204,7 @@ pub fn parse(input: str) -> Document {
                 let t = decoded.trim()
                 if t.len() > 0 {
                     let id = nodes.len()
-                    nodes.push(Node { kind: NodeKind.Text, tag: "", text: t.to_owned(), attrs: [], parent: parent, children: [] })
+                    nodes.push(Node { kind: NodeKind.Text, tag: "", text: t.clone(), attrs: [], parent: parent, children: [] })
                     nodes[parent].children.push(id)
                 }
             }

@@ -109,8 +109,8 @@ pub fn parse(input: str) -> Stylesheet {
                     if decl.len() > 0 {
                         let colon = css_find_byte(decl, 0, ':')
                         if colon < decl.len() {
-                            let name = std.text.ascii_lower_str(decl[0..colon].trim())
-                            let value = decl[colon + 1..decl.len()].trim().to_owned()
+                            let name = std.text.ascii_lower_str(decl[0..colon].trim()).clone()
+                            let value = decl[colon + 1..decl.len()].trim().clone()
                             if name.len() > 0 && value.len() > 0 {
                                 decls.push(Declaration { name: name, value: value })
                             }
@@ -119,7 +119,7 @@ pub fn parse(input: str) -> Stylesheet {
                     k += 1
                 }
                 if selector.len() > 0 {
-                    rules.push(Rule { selector: selector.to_owned(), declarations: decls })
+                    rules.push(Rule { selector: selector.clone(), declarations: decls })
                 }
                 i = if close < n { close + 1 } else { n }
             }
@@ -131,7 +131,7 @@ pub fn parse(input: str) -> Stylesheet {
 priv fn css_attr(node: bloody.core.html.Node, name: str) -> str {
     let i: u64 = 0
     while i < node.attrs.len() {
-        if node.attrs[i].name == name { return node.attrs[i].value.to_owned() }
+        if node.attrs[i].name == name { return node.attrs[i].value.clone() }
         i += 1
     }
     ""
@@ -158,14 +158,14 @@ priv fn css_matches(sel: str, node: bloody.core.html.Node) -> bool {
     let p = all[i..all.len()]
     let j: u64 = 0
     while j < p.len() && p.byte(j) != '.' && p.byte(j) != '#' { j += 1 }
-    let tag = std.text.ascii_lower_str(p[0..j])
+    let tag = std.text.ascii_lower_str(p[0..j]).clone()
     if tag.len() > 0 && tag != "*" && node.tag != tag { return false }
     while j < p.len() {
         let kind = p.byte(j)
         j += 1
         let s = j
         while j < p.len() && p.byte(j) != '.' && p.byte(j) != '#' { j += 1 }
-        let name = p[s..j].to_owned()
+        let name = p[s..j].clone()
         if kind == '#' {
             if css_attr(node, "id") != name { return false }
         } else if kind == '.' {
@@ -184,7 +184,7 @@ priv fn css_px(v: str) -> u64 {
 }
 
 pub fn compute(sheet: Stylesheet, node: bloody.core.html.Node) -> Computed {
-    let c = Computed { display: "block".to_owned(), margin: 0, padding: 0, font_size: 16, bg: "".to_owned(), color: "".to_owned() }
+    let c = Computed { display: "block", margin: 0, padding: 0, font_size: 16, bg: "", color: "" }
     let r: u64 = 0
     while r < sheet.rules.len() {
         if css_matches(sheet.rules[r].selector, node) {
@@ -193,7 +193,7 @@ pub fn compute(sheet: Stylesheet, node: bloody.core.html.Node) -> Computed {
             while k < count {
                 let dname = sheet.rules[r].declarations[k].name
                 if dname == "display" {
-                    c.display = sheet.rules[r].declarations[k].value.to_owned()
+                    c.display = sheet.rules[r].declarations[k].value.clone()
                 } else if dname == "margin" {
                     c.margin = css_px(sheet.rules[r].declarations[k].value)
                 } else if dname == "padding" {
@@ -202,9 +202,9 @@ pub fn compute(sheet: Stylesheet, node: bloody.core.html.Node) -> Computed {
                     let f = css_px(sheet.rules[r].declarations[k].value)
                     if f > 0 { c.font_size = f }
                 } else if dname == "background" || dname == "background-color" {
-                    c.bg = sheet.rules[r].declarations[k].value.to_owned()
+                    c.bg = sheet.rules[r].declarations[k].value.clone()
                 } else if dname == "color" {
-                    c.color = sheet.rules[r].declarations[k].value.to_owned()
+                    c.color = sheet.rules[r].declarations[k].value.clone()
                 }
                 k += 1
             }

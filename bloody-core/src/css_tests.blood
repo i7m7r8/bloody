@@ -3,13 +3,13 @@ namespace bloody.core.css
 priv fn css_test_node(tag: str, id: str, class: str) -> bloody.core.html.Node {
     let attrs: Vec<bloody.core.html.Attr> = []
     if id.len() > 0 {
-        attrs.push(bloody.core.html.Attr { name: "id".to_owned(), value: id.to_owned() })
+        attrs.push(bloody.core.html.Attr { name: "id", value: id.clone() })
     }
     if class.len() > 0 {
-        attrs.push(bloody.core.html.Attr { name: "class".to_owned(), value: class.to_owned() })
+        attrs.push(bloody.core.html.Attr { name: "class", value: class.clone() })
     }
     bloody.core.html.Node {
-        kind: bloody.core.html.NodeKind.Element, tag: tag.to_owned(), text: "".to_owned(),
+        kind: bloody.core.html.NodeKind.Element, tag: tag.clone(), text: "",
         attrs: attrs, parent: 0, children: [],
     }
 }
