@@ -13,20 +13,27 @@ pub struct Layout {
     pub height: u64
 }
 
+priv fn layout_skip(tag: str) -> bool {
+    tag == "head" || tag == "title" || tag == "style" || tag == "script"
+        || tag == "meta" || tag == "link" || tag == "base"
+}
+
 pub fn compute(doc: bloody.core.html.Document, sheet: bloody.core.css.Stylesheet, viewport_width: u64) -> Layout {
     let boxes: Vec<LayoutBox> = []
     let y: u64 = 0
     let i: u64 = 1
     while i < doc.nodes.len() {
         if doc.nodes[i].kind == bloody.core.html.NodeKind.Element {
-            let style = bloody.core.css.compute(sheet, doc.nodes[i])
-            if style.display != "none" {
-                let margin = style.margin
-                let pad = style.padding
-                let usable = if viewport_width > margin * 2 { viewport_width - margin * 2 } else { 0 }
-                let h = style.font_size + pad * 2
-                boxes.push(LayoutBox { node: i, x: margin, y: y + margin, w: usable, h: h })
-                y += margin + h + margin
+            if !layout_skip(doc.nodes[i].tag) {
+                let style = bloody.core.css.compute(sheet, doc.nodes[i])
+                if style.display != "none" {
+                    let margin = style.margin
+                    let pad = style.padding
+                    let usable = if viewport_width > margin * 2 { viewport_width - margin * 2 } else { 0 }
+                    let h = style.font_size + pad * 2
+                    boxes.push(LayoutBox { node: i, x: margin, y: y + margin, w: usable, h: h })
+                    y += margin + h + margin
+                }
             }
         }
         i += 1
