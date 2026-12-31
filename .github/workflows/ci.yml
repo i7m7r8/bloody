@@ -63,6 +63,9 @@ jobs:
           if [ -d "$SDK/ndk" ]; then
             echo "ANDROID_NDK_HOME=$(ls -d "$SDK"/ndk/* | sort -V | tail -1)" >> "$GITHUB_ENV"
           fi
+      - name: Resolve packages
+        working-directory: bloody-android
+        run: blood pkg lock
       - name: Build Android cdylib
         working-directory: bloody-android
         run: blood build bloody.android.main --emit cdylib --target android-arm64 --opt z -o libbloody_app.so
