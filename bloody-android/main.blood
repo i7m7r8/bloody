@@ -243,9 +243,9 @@ pub fn open(_snapshot: [u8]) -> u64 {
 }
 
 @export("blood_android_close")
-pub fn close(h: u64) -> bool needs { BgHost } {
+pub fn close(h: u64) -> bool {
     let Handle { results, .. } = std.hot.box_into_inner<Handle>(h)
-    BgHost.wait_idle()
+    provide { BgHost } { BgHost.wait_idle() }
     std.sync.Channel.release(move results)
     true
 }
@@ -256,7 +256,7 @@ pub fn snapshot(_h: u64, mut _out: [u8]) -> u64 {
 }
 
 @export("blood_android_event")
-pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: bool, _text: [u8]) -> u32 needs { BgHost } {
+pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: bool, _text: [u8]) -> u32 {
     let Handle { surface, app, results } = std.hot.box_take<Handle>(h)
     provide { ui.WindowHost } {
         ui.android.route(mut surface.inner.window, mut app, ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns })
@@ -274,7 +274,8 @@ pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: b
         let job = BgJob { sink: move sink, target: target.clone() }
         match std.hot.try_box_new_shared<BgJob>(move job) {
             .Ok(job_box) => {
-                if BgHost.spawn(job_box) != 0u64 {
+                let started = provide { BgHost } { BgHost.spawn(job_box) }
+                if started != 0u64 {
                     app.loading = true
                 } else {
                     match std.hot.try_box_into_inner<BgJob>(job_box) {
