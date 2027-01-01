@@ -86,7 +86,7 @@ pub fn fetch_page(target: str) -> PageResult needs { http.Client } {
     }
 }
 
-pub fn apply_result(mut app: Model, r: PageResult) {
+pub fn apply_result(mut app: Model, move r: PageResult) {
     let PageResult { ok, url, title, status, content } = move r
     app.title = title
     app.status = status
@@ -229,15 +229,21 @@ pub fn open(_snapshot: [u8]) -> u64 {
     let app = Model { history: bloody.core.engine.History.new() }
     app.content = bloody.android.welcome()
     let results = std.sync.Channel.new<PageResult>(4u64)
-    std.hot.box_new<Handle>(Handle {
+    match std.hot.try_box_new<Handle>(Handle {
         surface: ui.android.Surface.new<Msg>(128, .Dark),
         app: app,
         results: results,
-    })
+    }) {
+        .Ok(h) => h,
+        .Err(Handle { results, .. }) => {
+            std.sync.Channel.release(move results)
+            0u64
+        }
+    }
 }
 
 @export("blood_android_close")
-pub fn close(h: u64) -> bool {
+pub fn close(h: u64) -> bool needs { BgHost } {
     let Handle { results, .. } = std.hot.box_into_inner<Handle>(h)
     BgHost.wait_idle()
     std.sync.Channel.release(move results)
@@ -250,7 +256,7 @@ pub fn snapshot(_h: u64, mut _out: [u8]) -> u64 {
 }
 
 @export("blood_android_event")
-pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: bool, _text: [u8]) -> u32 {
+pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: bool, _text: [u8]) -> u32 needs { BgHost } {
     let Handle { surface, app, results } = std.hot.box_take<Handle>(h)
     provide { ui.WindowHost } {
         ui.android.route(mut surface.inner.window, mut app, ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns })
