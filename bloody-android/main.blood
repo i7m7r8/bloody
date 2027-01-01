@@ -22,7 +22,7 @@ pub struct PageResult {
     content: str
 }
 
-pub struct FetchJob {
+pub struct BgJob {
     sink: std.sync.Sink<PageResult>
     target: str
 }
@@ -31,7 +31,11 @@ pub struct Handle {
     surface: ui.android.Surface<Msg>
     app: Model
     results: std.sync.Channel<PageResult>
-    worker: std.Option<std.sys.Thread<()>>
+}
+
+extern service BgHost {
+    fn spawn(job: u64) -> u64 = "blood_android_bg_spawn"
+    fn wait_idle() = "blood_android_bg_wait"
 }
 
 pub fn main() -> u8 {
@@ -97,31 +101,29 @@ pub fn apply_result(mut app: Model, r: PageResult) {
     }
 }
 
-/// Worker thread entry. It uses no ambient services, so it passes the
-/// detached-thread service check.
-pub fn fetch_entry(move job: FetchJob) {
-    bloody.android.fetch_local(move job)
-}
-
-/// Runs on the background thread. It builds its own pure-Blood HTTP/TLS stack
-/// (official http + tls packages) inside the thread, fetches the page, renders
-/// it with bloody-core and sends the result back through the channel.
-pub fn fetch_local(move job: FetchJob) {
-    let FetchJob { sink, target } = move job
-    provide {
-        std.sys.Net.Live,
-        std.sys.Clock.Live,
-        std.sys.Poll.Live,
-        std.sys.Random.Live,
-        std.sys.TlsRoots.Live,
-        std.sys.Dns.Live,
-        http.DnsLookup,
-        tls.Unaudited,
-        http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: false })
-    } {
-        let page = bloody.android.fetch_page(target)
-        let _ = sink.try_send(move page)
-        std.sync.Sink.release(move sink)
+/// Background task entry. The host helper `bg_android.c` starts a pthread,
+/// enters the Blood runtime and calls this export. As an export root it builds
+/// its own pure-Blood HTTP/TLS stack (official http + tls packages), fetches
+/// the page, renders it with bloody-core and sends the result to the UI
+/// thread through the channel.
+@export("blood_android_bg_run")
+pub fn bg_run(job_box: u64) -> u32 {
+    match std.hot.try_box_into_inner<BgJob>(job_box) {
+        .Some(job) => {
+            let BgJob { sink, target } = move job
+            provide {
+                std.sys.Host,
+                http.DnsLookup,
+                tls.Unaudited,
+                http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: false })
+            } {
+                let page = bloody.android.fetch_page(target)
+                let _ = sink.try_send(move page)
+                std.sync.Sink.release(move sink)
+            }
+            1u32
+        }
+        .None => 0u32
     }
 }
 
@@ -231,17 +233,13 @@ pub fn open(_snapshot: [u8]) -> u64 {
         surface: ui.android.Surface.new<Msg>(128, .Dark),
         app: app,
         results: results,
-        worker: std.Option<std.sys.Thread<()>>.None,
     })
 }
 
 @export("blood_android_close")
 pub fn close(h: u64) -> bool {
-    let Handle { worker, results, .. } = std.hot.box_into_inner<Handle>(h)
-    match move worker {
-        .Some(t) => { let _ = std.sys.Thread.join(move t) }
-        .None => ()
-    }
+    let Handle { results, .. } = std.hot.box_into_inner<Handle>(h)
+    BgHost.wait_idle()
     std.sync.Channel.release(move results)
     true
 }
@@ -253,20 +251,12 @@ pub fn snapshot(_h: u64, mut _out: [u8]) -> u64 {
 
 @export("blood_android_event")
 pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: bool, _text: [u8]) -> u32 {
-    let Handle { mut surface, mut app, results, mut worker } = std.hot.box_take<Handle>(h)
+    let Handle { mut surface, mut app, results } = std.hot.box_take<Handle>(h)
     provide { ui.WindowHost } {
         ui.android.route(mut surface.inner.window, mut app, ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns })
     }
-    let got = results.try_recv()
-    match move got {
-        .Ok(r) => {
-            bloody.android.apply_result(mut app, move r)
-            match move worker {
-                .Some(t) => { let _ = std.sys.Thread.join(move t) }
-                .None => ()
-            }
-            worker = std.Option<std.sys.Thread<()>>.None
-        }
+    match results.try_recv() {
+        .Ok(r) => bloody.android.apply_result(mut app, move r)
         .Err(_) => ()
     }
     if !app.loading && app.want.len() > 0u64 {
@@ -275,22 +265,30 @@ pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: b
         app.address = target.clone()
         app.status = "Loading..."
         let sink = results.sink()
-        let job = FetchJob { sink: move sink, target: target.clone() }
-        let spawned = provide { std.sys.Threads.Live } {
-            std.sys.Thread.spawn(move job, std.sys.Thread.Options { name: std.Option<str>.Some { value: "bloody-fetch" } }, bloody.android.fetch_entry)
-        }
-        match move spawned {
-            .Ok(t) => {
-                worker = std.Option<std.sys.Thread<()>>.Some { value: move t }
-                app.loading = true
+        let job = BgJob { sink: move sink, target: target.clone() }
+        match std.hot.try_box_new_shared<BgJob>(move job) {
+            .Ok(job_box) => {
+                if BgHost.spawn(job_box) != 0u64 {
+                    app.loading = true
+                } else {
+                    match std.hot.try_box_into_inner<BgJob>(job_box) {
+                        .Some(back) => {
+                            let BgJob { sink, .. } = move back
+                            std.sync.Sink.release(move sink)
+                        }
+                        .None => ()
+                    }
+                    app.title = "Cannot load page"
+                    app.status = "Failed"
+                    app.content = "Could not start a background fetch."
+                }
             }
-            .Err(err) => {
-                let std.sys.Thread.SpawnError { arg, error } = move err
-                let FetchJob { sink, .. } = move arg
+            .Err(back) => {
+                let BgJob { sink, .. } = move back
                 std.sync.Sink.release(move sink)
                 app.title = "Cannot load page"
                 app.status = "Failed"
-                app.content = "Could not start a background fetch.\n\n${std.text.show(error)}"
+                app.content = "Could not create a background fetch job."
             }
         }
     }
@@ -298,6 +296,6 @@ pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: b
         surface.frame(app, h)
         surface.requests(0, false)
     }
-    std.hot.box_put(h, move Handle { surface, app, results, worker })
+    std.hot.box_put(h, move Handle { surface, app, results })
     r
 }
