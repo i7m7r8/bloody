@@ -1,31 +1,99 @@
 namespace bloody.smoke
 
-pub fn main() -> u8 {
-    provide { std.sys.Host, http.DnsLookup, tls.Unaudited, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: false }) } {
-        let req = http.ClientRequest.get("https://example.com/")
-            .with_timeout(http.ClientTimeout { connect_ms: 10_000, headers_ms: 20_000, total_ms: 30_000, idle_ms: 15_000 })
-            .with_max_response_bytes(1_048_576)
-        let resp = try {
-            http.execute_with_redirects(req, http.RedirectConfig {})?
-        } catch {
-            err => {
-                let msg = "net-smoke failed: ${std.text.show(err)}\n"
-                let bytes: Vec<u8> = std.bytes.of_str(msg)
-                try { std.sys.Stdio.write_out(bytes.view_of())? } catch { _ => return 1 }
-                return 1
-            }
+pub struct SmokeResult {
+    ok: bool
+    status: u16
+    title: str
+    boxes: u64
+    text_len: u64
+    detail: str
+}
+
+pub struct FetchJob {
+    sink: std.sync.Sink<SmokeResult>
+    target: str
+}
+
+pub fn fetch_page(target: str) -> SmokeResult needs { http.Client } {
+    let req = http.ClientRequest.get(target)
+        .with_timeout(http.ClientTimeout { connect_ms: 10_000, headers_ms: 20_000, total_ms: 30_000, idle_ms: 15_000 })
+        .with_max_response_bytes(1_048_576)
+    let resp = try {
+        http.execute_with_redirects(req, http.RedirectConfig {})?
+    } catch {
+        err => {
+            return SmokeResult { ok: false, status: 0u16, title: "", boxes: 0u64, text_len: 0u64, detail: "fetch failed: ${std.text.show(err)}" }
         }
-        let status = resp.status
-        let final_url = resp.url.clone()
-        let body = std.text.from_utf8_lossy(resp.bytes())
-        let parsed = bloody.core.url.Url.parse(final_url) ?? bloody.core.url.Url.empty()
-        let page = bloody.core.engine.render(parsed.clone(), body, 360)
-        let boxes = page.layout.boxes.len()
-        let title = page.doc.title.clone()
-        let text = bloody.core.engine.visible_text(page.doc)
-        let line = "net-smoke ok: HTTP $status | ${parsed.host} | title=${title} | boxes=${boxes} | bytes=${body.len()} | text=${text.len()}\n"
-        let out: Vec<u8> = std.bytes.of_str(line)
-        try { std.sys.Stdio.write_out(out.view_of())? } catch { _ => return 1 }
-        if status == 200u16 && title == "Example Domain" && boxes > 0u64 && text.len() > 0u64 { 0 } else { 1 }
     }
+    let status = resp.status
+    let final_url = resp.url.clone()
+    let body = std.text.from_utf8_lossy(resp.bytes())
+    let parsed = bloody.core.url.Url.parse(final_url) ?? bloody.core.url.Url.empty()
+    let page = bloody.core.engine.render(parsed.clone(), body, 360)
+    let boxes = page.layout.boxes.len()
+    let title = page.doc.title.clone()
+    let text = bloody.core.engine.visible_text(page.doc)
+    SmokeResult { ok: true, status: status, title: title, boxes: boxes, text_len: text.len(), detail: parsed.host.clone() }
+}
+
+pub fn fetch_entry(move job: FetchJob) {
+    bloody.smoke.fetch_local(move job)
+}
+
+pub fn fetch_local(move job: FetchJob) {
+    let FetchJob { sink, target } = move job
+    provide {
+        std.sys.Net.Live,
+        std.sys.Clock.Live,
+        std.sys.Poll.Live,
+        std.sys.Random.Live,
+        std.sys.TlsRoots.Live,
+        std.sys.Dns.Live,
+        http.DnsLookup,
+        tls.Unaudited,
+        http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: false })
+    } {
+        let res = bloody.smoke.fetch_page(target)
+        let _ = sink.try_send(move res)
+        std.sync.Sink.release(move sink)
+    }
+}
+
+pub fn main() -> u8 {
+    let ch = std.sync.Channel.new<SmokeResult>(4u64)
+    let sink = ch.sink()
+    let job = FetchJob { sink: move sink, target: "https://example.com/" }
+    let spawned = provide { std.sys.Threads.Live } {
+        std.sys.Thread.spawn(move job, std.sys.Thread.Options { name: std.Option<str>.Some { value: "smoke-fetch" } }, bloody.smoke.fetch_entry)
+    }
+    let t = match move spawned {
+        .Ok(t) => t,
+        .Err(err) => {
+            let std.sys.Thread.SpawnError { arg, error } = move err
+            let FetchJob { sink, .. } = move arg
+            std.sync.Sink.release(move sink)
+            std.sync.Channel.release(move ch)
+            let msg = "net-smoke failed: spawn: ${std.text.show(error)}\n"
+            let bytes: Vec<u8> = std.bytes.of_str(msg)
+            provide { std.sys.Host } {
+                try { std.sys.Stdio.write_out(bytes.view_of())? } catch { _ => return 1 }
+            }
+            return 1
+        }
+    }
+    let got = try { ch.recv()? } catch {
+        std.sync.ChannelClosed => SmokeResult { ok: false, status: 0u16, title: "", boxes: 0u64, text_len: 0u64, detail: "channel closed" }
+    }
+    let _ = std.sys.Thread.join(move t)
+    std.sync.Channel.release(move ch)
+    let line = if got.ok {
+        "net-smoke ok: HTTP ${got.status} | ${got.detail} | title=${got.title} | boxes=${got.boxes} | text=${got.text_len} (background thread)\n"
+    } else {
+        "net-smoke failed: ${got.detail}\n"
+    }
+    let out: Vec<u8> = std.bytes.of_str(line)
+    provide { std.sys.Host } {
+        try { std.sys.Stdio.write_out(out.view_of())? } catch { _ => return 1 }
+    }
+    if got.ok && got.status == 200u16 && got.title == "Example Domain" && got.boxes > 0u64 && got.text_len > 0u64 { 0 } else { 1 }
 }

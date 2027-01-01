@@ -1,7 +1,7 @@
 namespace bloody.android
 
 @derive(Eq)
-pub enum Msg { Address { t: str }, Go, Back, Forward, Reload, Home }
+pub enum Msg { Address { t: str }, Go, Back, Forward, Reload, Home, Poll }
 
 pub struct Model {
     address: str = "https://example.com/"
@@ -9,13 +9,29 @@ pub struct Model {
     status: str = "Enter a URL and tap Go."
     content: str = ""
     want: str = ""
+    loading: bool = false
     record: bool = true
     history: bloody.core.engine.History
+}
+
+pub struct PageResult {
+    ok: bool
+    url: str
+    title: str
+    status: str
+    content: str
+}
+
+pub struct FetchJob {
+    sink: std.sync.Sink<PageResult>
+    target: str
 }
 
 pub struct Handle {
     surface: ui.android.Surface<Msg>
     app: Model
+    results: std.sync.Channel<PageResult>
+    worker: std.Option<std.sys.Thread<()>>
 }
 
 pub fn main() -> u8 {
@@ -23,10 +39,10 @@ pub fn main() -> u8 {
 }
 
 pub fn welcome() -> str {
-    "Bloody 0.2\n\nType an http:// or https:// address in the bar and tap Go. Bloody fetches the page, then parses HTML, applies CSS and computes layout with bloody-core.\n\nPages are shown as text. JavaScript, images and stylesheet fetching are not supported yet."
+    "Bloody 0.3\n\nType an http:// or https:// address in the bar and tap Go. Bloody fetches the page on a background task, then parses HTML, applies CSS and computes layout with bloody-core. The screen stays responsive while a page loads.\n\nPages are shown as text. JavaScript, images and stylesheet fetching are not supported yet."
 }
 
-pub fn load(mut app: Model, target: str) needs { http.Client } {
+pub fn fetch_page(target: str) -> PageResult needs { http.Client } {
     let req = http.ClientRequest.get(target)
         .with_timeout(http.ClientTimeout { connect_ms: 10_000, headers_ms: 20_000, total_ms: 30_000, idle_ms: 15_000 })
         .with_max_response_bytes(2_097_152)
@@ -34,14 +50,17 @@ pub fn load(mut app: Model, target: str) needs { http.Client } {
         http.execute_with_redirects(req, http.RedirectConfig {})?
     } catch {
         err => {
-            app.title = "Cannot load page"
-            app.status = "Failed"
-            app.content = "Could not load ${target}.\n\n${std.text.show(err)}"
-            return
+            return PageResult {
+                ok: false
+                url: target.clone()
+                title: "Cannot load page"
+                status: "Failed"
+                content: "Could not load ${target}.\n\n${std.text.show(err)}"
+            }
         }
     }
     let final_url = resp.url.clone()
-    let status = resp.status
+    let code = resp.status
     let body = std.text.from_utf8_lossy(resp.bytes())
     let parsed = bloody.core.url.Url.parse(final_url) ?? bloody.core.url.Url.empty()
     let packed = bloody.core.cache.pack(body)
@@ -50,13 +69,59 @@ pub fn load(mut app: Model, target: str) needs { http.Client } {
     let boxes = page.layout.boxes.len()
     let height = page.layout.height
     let title = page.doc.title.clone()
-    app.title = if title.len() > 0 { title } else { parsed.host.clone() }
+    let shown_title = if title.len() > 0 { title } else { parsed.host.clone() }
     let text = bloody.core.engine.visible_text(page.doc)
-    app.content = if text.trim().len() > 0 { text } else { "This page has no readable text without JavaScript." }
-    app.address = if final_url.len() > 0 { final_url.clone() } else { target.clone() }
-    app.status = "HTTP $status | $boxes boxes | $height pt | zstd $ratio%"
-    if app.record {
-        bloody.core.engine.History.push(mut app.history, parsed)
+    let shown_text = if text.trim().len() > 0 { text } else { "This page has no readable text without JavaScript." }
+    let shown_url = if final_url.len() > 0 { final_url.clone() } else { target.clone() }
+    PageResult {
+        ok: true
+        url: shown_url
+        title: shown_title
+        status: "HTTP $code | $boxes boxes | $height pt | zstd $ratio%"
+        content: shown_text
+    }
+}
+
+pub fn apply_result(mut app: Model, r: PageResult) {
+    let PageResult { ok, url, title, status, content } = move r
+    app.title = title
+    app.status = status
+    app.content = content
+    app.loading = false
+    if ok {
+        if url.len() > 0u64 { app.address = url.clone() }
+        let parsed = bloody.core.url.Url.parse(url) ?? bloody.core.url.Url.empty()
+        if app.record {
+            bloody.core.engine.History.push(mut app.history, parsed)
+        }
+    }
+}
+
+/// Worker thread entry. It uses no ambient services, so it passes the
+/// detached-thread service check.
+pub fn fetch_entry(move job: FetchJob) {
+    bloody.android.fetch_local(move job)
+}
+
+/// Runs on the background thread. It builds its own pure-Blood HTTP/TLS stack
+/// (official http + tls packages) inside the thread, fetches the page, renders
+/// it with bloody-core and sends the result back through the channel.
+pub fn fetch_local(move job: FetchJob) {
+    let FetchJob { sink, target } = move job
+    provide {
+        std.sys.Net.Live,
+        std.sys.Clock.Live,
+        std.sys.Poll.Live,
+        std.sys.Random.Live,
+        std.sys.TlsRoots.Live,
+        std.sys.Dns.Live,
+        http.DnsLookup,
+        tls.Unaudited,
+        http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: false })
+    } {
+        let page = bloody.android.fetch_page(target)
+        let _ = sink.try_send(move page)
+        std.sync.Sink.release(move sink)
     }
 }
 
@@ -100,6 +165,7 @@ impl ui.App<Msg> for Model {
                     app.want = full
                     app.record = true
                     app.status = "Loading..."
+                    cmds.after(std.time.millis(100), .Poll)
                 }
             }
             .Reload => {
@@ -108,6 +174,7 @@ impl ui.App<Msg> for Model {
                     app.want = target
                     app.record = false
                     app.status = "Reloading..."
+                    cmds.after(std.time.millis(100), .Poll)
                 }
             }
             .Home => {
@@ -116,6 +183,7 @@ impl ui.App<Msg> for Model {
                 app.want = home
                 app.record = true
                 app.status = "Loading..."
+                cmds.after(std.time.millis(100), .Poll)
             }
             .Back => {
                 if bloody.core.engine.History.back(mut app.history) {
@@ -125,6 +193,7 @@ impl ui.App<Msg> for Model {
                         app.want = u
                         app.record = false
                         app.status = "Loading..."
+                        cmds.after(std.time.millis(100), .Poll)
                     }
                 } else {
                     app.status = "No earlier page"
@@ -138,9 +207,15 @@ impl ui.App<Msg> for Model {
                         app.want = u
                         app.record = false
                         app.status = "Loading..."
+                        cmds.after(std.time.millis(100), .Poll)
                     }
                 } else {
                     app.status = "No forward page"
+                }
+            }
+            .Poll => {
+                if app.loading || app.want.len() > 0u64 {
+                    cmds.after(std.time.millis(100), .Poll)
                 }
             }
         }
@@ -151,12 +226,23 @@ impl ui.App<Msg> for Model {
 pub fn open(_snapshot: [u8]) -> u64 {
     let app = Model { history: bloody.core.engine.History.new() }
     app.content = bloody.android.welcome()
-    std.hot.box_new<Handle>(Handle { surface: ui.android.Surface.new<Msg>(128, .Dark), app: app })
+    let results = std.sync.Channel.new<PageResult>(4u64)
+    std.hot.box_new<Handle>(Handle {
+        surface: ui.android.Surface.new<Msg>(128, .Dark),
+        app: app,
+        results: results,
+        worker: std.Option<std.sys.Thread<()>>.None,
+    })
 }
 
 @export("blood_android_close")
 pub fn close(h: u64) -> bool {
-    let _ = std.hot.box_into_inner<Handle>(h)
+    let Handle { worker, results, .. } = std.hot.box_into_inner<Handle>(h)
+    match move worker {
+        .Some(t) => { let _ = std.sys.Thread.join(move t) }
+        .None => ()
+    }
+    std.sync.Channel.release(move results)
     true
 }
 
@@ -167,21 +253,51 @@ pub fn snapshot(_h: u64, mut _out: [u8]) -> u64 {
 
 @export("blood_android_event")
 pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: bool, _text: [u8]) -> u32 {
-    let v = std.hot.box_take<Handle>(h)
+    let Handle { mut surface, mut app, results, mut worker } = std.hot.box_take<Handle>(h)
     provide { ui.WindowHost } {
-        ui.android.route(mut v.surface.inner.window, mut v.app, ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns })
+        ui.android.route(mut surface.inner.window, mut app, ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns })
     }
-    let want = v.app.want.clone()
-    if want.len() > 0 {
-        v.app.want = ""
-        provide { std.sys.Host, http.DnsLookup, tls.Unaudited, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: false }) } {
-            bloody.android.load(mut v.app, want)
+    let got = results.try_recv()
+    match move got {
+        .Ok(r) => {
+            bloody.android.apply_result(mut app, move r)
+            match move worker {
+                .Some(t) => { let _ = std.sys.Thread.join(move t) }
+                .None => ()
+            }
+            worker = std.Option<std.sys.Thread<()>>.None
+        }
+        .Err(_) => ()
+    }
+    if !app.loading && app.want.len() > 0u64 {
+        let target = app.want.clone()
+        app.want = ""
+        app.address = target.clone()
+        app.status = "Loading..."
+        let sink = results.sink()
+        let job = FetchJob { sink: move sink, target: target.clone() }
+        let spawned = provide { std.sys.Threads.Live } {
+            std.sys.Thread.spawn(move job, std.sys.Thread.Options { name: std.Option<str>.Some { value: "bloody-fetch" } }, bloody.android.fetch_entry)
+        }
+        match move spawned {
+            .Ok(t) => {
+                worker = std.Option<std.sys.Thread<()>>.Some { value: move t }
+                app.loading = true
+            }
+            .Err(err) => {
+                let std.sys.Thread.SpawnError { arg, error } = move err
+                let FetchJob { sink, .. } = move arg
+                std.sync.Sink.release(move sink)
+                app.title = "Cannot load page"
+                app.status = "Failed"
+                app.content = "Could not start a background fetch.\n\n${std.text.show(error)}"
+            }
         }
     }
     let r = provide { ui.WindowHost } {
-        v.surface.frame(v.app, h)
-        v.surface.requests(0, false)
+        surface.frame(app, h)
+        surface.requests(0, false)
     }
-    std.hot.box_put(h, move v)
+    std.hot.box_put(h, move Handle { surface, app, results, worker })
     r
 }
