@@ -35,11 +35,11 @@ uint64_t blood_android_bg_spawn(uint64_t job) {
     if (rc != 0) {
         bg_active -= 1;
         pthread_mutex_unlock(&bg_mu);
-        return 0u64;
+        return 0;
     }
     pthread_detach(th);
     pthread_mutex_unlock(&bg_mu);
-    return 1u64;
+    return 1;
 }
 
 void blood_android_bg_wait(void) {
