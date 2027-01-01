@@ -21,3 +21,9 @@ test "handles comments and void tags" {
     assert visible_text(doc) == "a b"
     assert find_first(doc, "br") is .Some(_)
 }
+
+test "skips script contents" {
+    let doc = parse("<p>a</p><script>var x = 1 < 2;</script><p>b</p>")
+    assert visible_text(doc) == "a b"
+    assert find_first(doc, "script") is .None
+}

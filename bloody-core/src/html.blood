@@ -49,6 +49,29 @@ priv fn html_find_sub(s: str, from: u64, pat: str) -> u64 {
     n
 }
 
+priv fn html_find_sub_ci(s: str, from: u64, pat: str) -> u64 {
+    let n = s.len()
+    let m = pat.len()
+    if m == 0 || from + m > n { return n }
+    let i: u64 = from
+    while i + m <= n {
+        let ok = true
+        let j: u64 = 0
+        while j < m {
+            let a: u8 = s.byte(i + j)
+            let al: u8 = if a >= 65u8 && a <= 90u8 { a + 32u8 } else { a }
+            if al != pat.byte(j) {
+                ok = false
+                break
+            }
+            j += 1
+        }
+        if ok { return i }
+        i += 1
+    }
+    n
+}
+
 priv fn html_is_ws(b: u8) -> bool {
     b == ' ' || b == '\n' || b == '\r' || b == '\t'
 }
@@ -167,7 +190,15 @@ pub fn parse(input: str) -> Document {
                     let ne: u64 = 0
                     while ne < raw.len() && !html_is_ws(raw.byte(ne)) { ne += 1 }
                     let tag = bloody.core.text.lower_ascii(raw[0..ne])
-                    if tag.len() > 0 {
+                    if tag == "script" {
+                        let close = html_find_sub_ci(input, gt + 1, "</script")
+                        if close >= n {
+                            i = n
+                        } else {
+                            let cgt = html_find_byte(input, close + 1, '>')
+                            if cgt >= n { i = n } else { i = cgt + 1 }
+                        }
+                    } else if tag.len() > 0 {
                         let attrs = html_parse_attrs(raw[ne..raw.len()])
                         let parent = stack[sp - 1]
                         let id = nodes.len()

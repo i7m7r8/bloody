@@ -1,12 +1,19 @@
-/// bloody-android: pure-Blood Android browser shell using ui.android
-/// and the bloody-core engine sources (copied in by CI).
+/// bloody-android: pure-Blood Android browser using ui.android, bloody-core
+/// (engine sources copied in by CI) and the official Blood HTTP/TLS packages.
 Package {
     name: "bloody_android"
+    version: "0.2.0"
     entry: "bloody.android.main"
     deps: [
         Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
         Dep { name: "ui.android", source: .Blood, allow_ffi: true }
         Dep { name: "ui.tokens", source: .Blood }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }
+        Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
     ]
     ffi: Ffi {
         symbols: ["blood_ui_*", "blood_android_*", "ANativeActivity_onCreate"]
