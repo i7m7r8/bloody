@@ -9,11 +9,6 @@ pub struct SmokeResult {
     detail: str
 }
 
-pub struct FetchJob {
-    sink: std.sync.Sink<SmokeResult>
-    target: str
-}
-
 pub fn fetch_page(target: str) -> SmokeResult needs { http.Client } {
     let req = http.ClientRequest.get(target)
         .with_timeout(http.ClientTimeout { connect_ms: 10_000, headers_ms: 20_000, total_ms: 30_000, idle_ms: 15_000 })
@@ -36,13 +31,9 @@ pub fn fetch_page(target: str) -> SmokeResult needs { http.Client } {
     SmokeResult { ok: true, status: status, title: title, boxes: boxes, text_len: text.len(), detail: parsed.host.clone() }
 }
 
-pub fn fetch_entry(move job: FetchJob) {
-    bloody.smoke.fetch_local(move job)
-}
-
-pub fn fetch_local(move job: FetchJob) needs { std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, std.sys.Dns, http.HostLookup, tls.Tls, http.Client } {
-    let FetchJob { sink, target } = move job
-    provide {
+pub fn main() -> u8 {
+    let got: SmokeResult = provide {
+        std.tasks.Tasks = std.tasks.PoolTasks,
         std.sys.Net.Live,
         std.sys.Clock.Live,
         std.sys.Poll.Live,
@@ -53,41 +44,16 @@ pub fn fetch_local(move job: FetchJob) needs { std.sys.Net, std.sys.Clock, std.s
         tls.Unaudited,
         http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: false })
     } {
-        let res = bloody.smoke.fetch_page(target)
-        let _ = sink.try_send(move res)
-        std.sync.Sink.release(move sink)
-    }
-}
-
-pub fn main() -> u8 {
-    let ch = std.sync.Channel.new<SmokeResult>(4u64)
-    let sink = ch.sink()
-    let job = FetchJob { sink: move sink, target: "https://example.com/" }
-    let spawned = provide { std.sys.Threads.Live } {
-        std.sys.Thread.spawn(move job, std.sys.Thread.Options { name: std.Option<str>.Some { value: "smoke-fetch" } }, bloody.smoke.fetch_entry)
-    }
-    let t = match move spawned {
-        .Ok(t) => t,
-        .Err(err) => {
-            let std.sys.Thread.SpawnError { arg, error } = move err
-            let FetchJob { sink, .. } = move arg
-            std.sync.Sink.release(move sink)
-            std.sync.Channel.release(move ch)
-            let msg = "net-smoke failed: spawn: ${std.text.show(error)}\n"
-            let bytes: Vec<u8> = std.bytes.of_str(msg)
-            provide { std.sys.Host } {
-                try { std.sys.Stdio.write_out(bytes.view_of())? } catch { _ => return 1 }
+        scope {
+            let t: std.tasks.Task<SmokeResult, std.tasks.NoError> = fork {
+                bloody.smoke.fetch_page("https://example.com/")
             }
-            return 1
+            let joined = std.tasks.Task.join<SmokeResult, std.tasks.NoError>(move t)
+            joined.ok() ?? SmokeResult { ok: false, status: 0u16, title: "", boxes: 0u64, text_len: 0u64, detail: "background task failed" }
         }
     }
-    let got = try { ch.recv()? } catch {
-        std.sync.ChannelClosed => SmokeResult { ok: false, status: 0u16, title: "", boxes: 0u64, text_len: 0u64, detail: "channel closed" }
-    }
-    let _ = std.sys.Thread.join(move t)
-    std.sync.Channel.release(move ch)
     let line = if got.ok {
-        "net-smoke ok: HTTP ${got.status} | ${got.detail} | title=${got.title} | boxes=${got.boxes} | text=${got.text_len} (background thread)\n"
+        "net-smoke ok: HTTP ${got.status} | ${got.detail} | title=${got.title} | boxes=${got.boxes} | text=${got.text_len} (background task)\n"
     } else {
         "net-smoke failed: ${got.detail}\n"
     }

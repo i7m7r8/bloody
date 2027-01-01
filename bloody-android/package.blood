@@ -25,7 +25,8 @@ Package {
                 "host/android/host/vulkan_text_android.c",
                 "host/android/host/text_android.c",
                 "host/android/host/text_atlas_android.c",
-                "host/android/host/bootstrap_android.c"
+                "host/android/host/bootstrap_android.c",
+                "bg_android.c"
             ]
             include_dirs: ["host", "host/android"]
             c_flags: ["-std=c23", "-DANativeActivity_onCreate=blood_android_native_on_create"]
