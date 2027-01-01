@@ -40,7 +40,7 @@ pub fn fetch_entry(move job: FetchJob) {
     bloody.smoke.fetch_local(move job)
 }
 
-pub fn fetch_local(move job: FetchJob) {
+pub fn fetch_local(move job: FetchJob) needs { std.sys.Net, std.sys.Clock, std.sys.Poll, std.sys.Random, std.sys.TlsRoots, std.sys.Dns, http.HostLookup, tls.Tls, http.Client } {
     let FetchJob { sink, target } = move job
     provide {
         std.sys.Net.Live,
