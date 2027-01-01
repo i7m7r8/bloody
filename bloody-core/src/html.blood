@@ -198,23 +198,25 @@ pub fn parse(input: str) -> Document {
                             let cgt = html_find_byte(input, close + 1, '>')
                             if cgt >= n { i = n } else { i = cgt + 1 }
                         }
-                    } else if tag.len() > 0 {
-                        let attrs = html_parse_attrs(raw[ne..raw.len()])
-                        let parent = stack[sp - 1]
-                        let id = nodes.len()
-                        let void = html_is_void(tag)
-                        nodes.push(Node { kind: NodeKind.Element, tag: tag, text: "", attrs: attrs, parent: parent, children: [] })
-                        nodes[parent].children.push(id)
-                        if !self_close && !void {
-                            if sp < stack.len() {
-                                stack[sp] = id
-                            } else {
-                                stack.push(id)
+                    } else {
+                        if tag.len() > 0 {
+                            let attrs = html_parse_attrs(raw[ne..raw.len()])
+                            let parent = stack[sp - 1]
+                            let id = nodes.len()
+                            let void = html_is_void(tag)
+                            nodes.push(Node { kind: NodeKind.Element, tag: tag, text: "", attrs: attrs, parent: parent, children: [] })
+                            nodes[parent].children.push(id)
+                            if !self_close && !void {
+                                if sp < stack.len() {
+                                    stack[sp] = id
+                                } else {
+                                    stack.push(id)
+                                }
+                                sp += 1
                             }
-                            sp += 1
                         }
+                        i = gt + 1
                     }
-                    i = gt + 1
                 }
             }
         } else {
