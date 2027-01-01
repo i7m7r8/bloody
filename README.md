@@ -3,16 +3,19 @@
 A browser engine written from scratch in [Blood](https://github.com/anomalyco/blood), plus an Android browser.
 
 - **`bloody-core/`** - the engine core: URL parsing, HTML parser and DOM, CSS parser and selector matching, block layout, HTTP/1.1 message handling, and a zstd page cache. Standard library only.
-- **`bloody-android/`** - a pure-Blood Android browser shell on `ui.android`. Zero Java: `android:hasCode="false"`, `NativeActivity` and Vulkan (API 28+, arm64-v8a).
+- **`bloody-android/`** - a pure-Blood Android browser on `ui.android`. Zero Java: `android:hasCode="false"`, `NativeActivity` and Vulkan (API 28+, arm64-v8a). It fetches pages with the official `http` and `tls` packages, then parses, styles and lays them out with `bloody-core`.
+- **`bloody-smoke/`** - host smoke test: CI fetches `https://example.com/` and renders it through `bloody-core` before building the APK.
 - **All builds run on GitHub Actions.** No local builds. See `.github/workflows/ci.yml`.
 
 ## Status
 
-Early work in progress.
+Version 0.2.0.
 
-- `bloody-core` v0.1: 12/12 tests pass in CI; size-optimized binary is built in CI.
+- `bloody-core`: URL, HTML (scripts skipped), CSS, block layout, HTTP helpers and zstd cache; 13/13 tests pass in CI.
 - Android APK: the `android-apk` CI job builds `libbloody_app.so`, packages and signs `bloody.apk`, and uploads it as the `bloody-android-apk` artifact on every run.
-- The Android shell currently renders a built-in start page for the typed address through the engine (URL -> HTML -> CSS -> layout -> visible text). Live network loading and back/forward are not wired yet.
+- The Android app has an address bar, Go, Back, Forward and Reload. Go normalizes a bare host to `https://`, fetches over HTTP or HTTPS with redirects (10 s connect, 20 s headers, 30 s total, 2 MiB body cap), renders through `bloody-core`, and shows the text in a scroll view. The status line shows HTTP status, layout boxes, height and zstd compressed size.
+- Limits: pages are shown as plain text. JavaScript, images, external stylesheets, cookies, forms and tabs are not supported yet. A fetch runs on the UI thread, so the screen waits while a page loads. The pure-Blood TLS backend is marked unaudited by Blood upstream.
+- The host smoke test output in CI: `net-smoke ok: HTTP 200 | example.com | title=Example Domain | boxes=3 | bytes=577 | text=156`.
 
 ## Android APK
 
@@ -20,19 +23,19 @@ Early work in progress.
 2. Download the `bloody-android-apk` artifact and unzip `bloody.apk`.
 3. Install with `adb install bloody.apk` (debug-signed, arm64-v8a, Android 9+).
 
-The job copies the official `ui` Android host sources from Blood `v0.0.28`, locks the official `ui` packages with `blood pkg lock`, builds the cdylib for `android-arm64`, then packages it with `aapt2`, `zipalign` and `apksigner` (`scripts/build-apk.sh`).
+The job copies the official `ui` Android host sources from Blood `v0.0.30`, locks the official `ui`, `http` and `tls` packages with `blood pkg lock`, builds the cdylib for `android-arm64`, then packages it with `aapt2`, `zipalign` and `apksigner` (`scripts/build-apk.sh`). The toolchain is pinned to Blood `0.0.30` in each `package.blood`.
 
 ## What "ultra compress" means here
 
 Blood has no feature called "ultra compress". It has size-optimized builds (`blood build --opt z`) and pure-Blood codecs in `std.compress` (gzip, deflate, zstd) and `pkg/brotli`. Bloody uses these:
 
 - `--opt z` for small release binaries (engine and Android cdylib).
-- `std.compress.zstd` (checksummed RFC 8878 frames) to pack and unpack cached pages in `bloody-core/src/cache.blood`.
+- `std.compress.zstd` (checksummed RFC 8878 frames) to pack and unpack cached pages in `bloody-core/src/cache.blood`; the Android status line reports the compressed size for each loaded page.
 
 ## Roadmap
 
-1. Engine core: URL, HTML, CSS, layout, HTTP, compression cache. (done, tests in CI)
-2. Networking and a page loader that decrypts TLS and decompresses zstd/gzip responses, wired into the Android shell.
-3. Back/forward history, tabs and scrolling on Android.
-4. Rendering surface and desktop app (`ui`).
-5. Snapshots, JavaScript, images, and more layout.
+1. Engine core: URL, HTML, CSS, layout, HTTP helpers, compression cache. (done, tests in CI)
+2. Real page loading in the Android app with redirects, history and text rendering. (done in 0.2.0; verified by the host smoke job)
+3. Background fetch, scrolling performance, images, external CSS and form input.
+4. HTML rendering surface (paint text with layout boxes) on Android and desktop (`ui`).
+5. JavaScript, snapshots and tabs.

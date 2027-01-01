@@ -1,6 +1,7 @@
 /// bloody-android: pure-Blood Android browser using ui.android, bloody-core
 /// (engine sources copied in by CI) and the official Blood HTTP/TLS packages.
 Package {
+    toolchain: "0.0.30"
     name: "bloody_android"
     version: "0.2.0"
     entry: "bloody.android.main"

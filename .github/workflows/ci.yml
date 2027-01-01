@@ -78,7 +78,7 @@ jobs:
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - name: Prepare Android host and engine sources
         run: |
-          git clone --depth 1 --branch v0.0.28 https://github.com/anomalyco/blood /tmp/blood-src
+          git clone --depth 1 --branch v0.0.30 https://github.com/anomalyco/blood /tmp/blood-src
           mkdir -p bloody-android/host/mac bloody-android/host/android/host bloody-android/core
           cp /tmp/blood-src/pkg/ui/ui_*.h bloody-android/host/
           cp /tmp/blood-src/pkg/ui/mac/ui_types.h bloody-android/host/mac/

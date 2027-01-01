@@ -1,6 +1,7 @@
 /// Host smoke test: fetch a real HTTPS page with pkg/http and render it with
 /// bloody-core. CI copies the core sources in and runs this on Linux.
 Package {
+    toolchain: "0.0.30"
     name: "bloody_smoke"
     entry: "bloody.smoke.main"
     deps: [
