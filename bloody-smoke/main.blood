@@ -1,0 +1,31 @@
+namespace bloody.smoke
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup, tls.Unaudited, http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: false }) } {
+        let req = http.ClientRequest.get("https://example.com/")
+            .with_timeout(http.ClientTimeout { connect_ms: 10_000, headers_ms: 20_000, total_ms: 30_000, idle_ms: 15_000 })
+            .with_max_response_bytes(1_048_576)
+        let resp = try {
+            http.execute_with_redirects(req, http.RedirectConfig {})?
+        } catch {
+            err => {
+                let msg = "net-smoke failed: ${std.text.show(err)}\n"
+                let bytes: Vec<u8> = std.bytes.of_str(msg)
+                try { std.sys.Stdio.write_out(bytes.view_of())? } catch { _ => return 1 }
+                return 1
+            }
+        }
+        let status = resp.status
+        let final_url = resp.url.clone()
+        let body = std.text.from_utf8_lossy(resp.bytes())
+        let parsed = bloody.core.url.Url.parse(final_url) ?? bloody.core.url.Url.empty()
+        let page = bloody.core.engine.render(parsed.clone(), body, 360)
+        let boxes = page.layout.boxes.len()
+        let title = page.doc.title.clone()
+        let text = bloody.core.engine.visible_text(page.doc)
+        let line = "net-smoke ok: HTTP $status | ${parsed.host} | title=${title} | boxes=${boxes} | bytes=${body.len()} | text=${text.len()}\n"
+        let out: Vec<u8> = std.bytes.of_str(line)
+        try { std.sys.Stdio.write_out(out.view_of())? } catch { _ => return 1 }
+        if status == 200u16 && title == "Example Domain" && boxes > 0u64 && text.len() > 0u64 { 0 } else { 1 }
+    }
+}

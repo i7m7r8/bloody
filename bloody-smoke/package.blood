@@ -1,0 +1,14 @@
+/// Host smoke test: fetch a real HTTPS page with pkg/http and render it with
+/// bloody-core. CI copies the core sources in and runs this on Linux.
+Package {
+    name: "bloody_smoke"
+    entry: "bloody.smoke.main"
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
+    ]
+    grants: [
+        Grant { via: ["http", "schedule"], source: .Blood, caps: [.Clock] }
+        Grant { via: ["http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
+    ]
+}
