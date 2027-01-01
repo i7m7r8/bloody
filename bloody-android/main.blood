@@ -251,7 +251,9 @@ pub fn snapshot(_h: u64, mut _out: [u8]) -> u64 {
 
 @export("blood_android_event")
 pub fn event(h: u64, kind: u32, mods: u32, a: i32, b: i32, now_ns: u64, _calm: bool, _text: [u8]) -> u32 {
-    let Handle { mut surface, mut app, results } = std.hot.box_take<Handle>(h)
+    let Handle { surface: surf0, app: app0, results } = std.hot.box_take<Handle>(h)
+    let mut surface = surf0
+    let mut app = app0
     provide { ui.WindowHost } {
         ui.android.route(mut surface.inner.window, mut app, ui.engine.HostEvent { kind, mods, a, b, t_ns: now_ns })
     }
